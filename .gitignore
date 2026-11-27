@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Java / Maven
+backend-java/target/
+*.jar
+*.war
+*.class
+
+# Node / React
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & Secrets
+.env
+.env.local
+*.pem
+*.key
+
+# OS & IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Runtime Logs
+*.log
+artifacts/models/*.joblib
