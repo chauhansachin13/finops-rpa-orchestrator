@@ -1,0 +1,64 @@
+name: FinOps RPA Orchestrator CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-java:
+    name: Java 21 Spring Boot Build & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run Maven tests
+        run: mvn -B test
+      - name: Package JAR
+        run: mvn -B package -DskipTests
+
+  rpa-worker-python:
+    name: Python 3.11 RPA Worker Lint & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rpa-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: rpa-worker/requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run Ruff lint
+        run: ruff check .
+      - name: Run Pytest suite
+        run: pytest -v
+
+  frontend-react:
+    name: Node 20 React TypeScript Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck and build Vite bundle
+        run: npm run build

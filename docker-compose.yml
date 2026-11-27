@@ -1,0 +1,71 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: finops-rpa-postgres
+    environment:
+      POSTGRES_DB: finops_rpa
+      POSTGRES_USER: ${FINOPS_DB_USER:-sachinchauhan}
+      POSTGRES_PASSWORD: ${FINOPS_DB_PASSWORD:-finops_dev_pwd}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - finops_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${FINOPS_DB_USER:-sachinchauhan} -d finops_rpa"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rpa-worker:
+    build:
+      context: ./rpa-worker
+    container_name: finops-rpa-worker
+    environment:
+      FINOPS_DB_HOST: postgres
+      FINOPS_DB_PORT: 5432
+      FINOPS_DB_NAME: finops_rpa
+      FINOPS_DB_USER: ${FINOPS_DB_USER:-sachinchauhan}
+      FINOPS_DB_PASSWORD: ${FINOPS_DB_PASSWORD:-finops_dev_pwd}
+    ports:
+      - "8103:8103"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8103/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend-java:
+    build:
+      context: ./backend-java
+    container_name: finops-rpa-backend
+    environment:
+      SERVER_PORT: 8083
+      FINOPS_DB_URL: jdbc:postgresql://postgres:5432/finops_rpa
+      FINOPS_DB_USER: ${FINOPS_DB_USER:-sachinchauhan}
+      FINOPS_DB_PASSWORD: ${FINOPS_DB_PASSWORD:-finops_dev_pwd}
+      FINOPS_RPA_WORKER_URL: http://rpa-worker:8103
+      FINOPS_CORS_ORIGINS: http://localhost:5183,http://127.0.0.1:5183
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rpa-worker:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: finops-rpa-frontend
+    ports:
+      - "5183:80"
+    depends_on:
+      - backend-java
+
+volumes:
+  finops_pg_data:
