@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinOps RPA Orchestrator API</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0b1220; color: #e2e8f0; margin: 0; padding: 3rem; }
+    .card { max-width: 720px; margin: 0 auto; background: #111b2e; border: 1px solid #23334f; border-radius: 12px; padding: 2rem; }
+    h1 { margin-top: 0; color: #38bdf8; font-size: 1.5rem; }
+    code { background: #1e293b; padding: 0.2rem 0.45rem; border-radius: 4px; color: #7dd3fc; }
+    a { color: #38bdf8; }
+    ul { line-height: 1.8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>FinOps RPA Orchestrator — Java Spring Boot Middle Tier</h1>
+    <p>Core REST orchestration API running on port <code>8083</code>. Start the React Operations Workbench on <code>http://localhost:5183</code> or query endpoints directly:</p>
+    <ul>
+      <li><a href="/actuator/health">/actuator/health</a> — Service &amp; dependency health</li>
+      <li><a href="/api/v1/analytics/roi">/api/v1/analytics/roi</a> — STP%, hours saved, SLA &amp; circuit breaker metrics</li>
+      <li><a href="/api/v1/batches">/api/v1/batches</a> — Ingested custodian/AP batches</li>
+      <li><a href="/api/v1/exceptions">/api/v1/exceptions</a> — 3-way reconciliation &amp; HITL exception queue</li>
+      <li><a href="/api/v1/ledger">/api/v1/ledger</a> — Internal custody &amp; AP ledger entries</li>
+      <li><a href="/api/v1/audit">/api/v1/audit</a> — Immutable compliance audit trail</li>
+    </ul>
+  </div>
+</body>
+</html>

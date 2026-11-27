@@ -1,0 +1,44 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: finops-rpa-orchestrator
+  datasource:
+    url: ${FINOPS_DB_URL:jdbc:postgresql://localhost:5432/finops_rpa}
+    username: ${FINOPS_DB_USER:sachinchauhan}
+    password: ${FINOPS_DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: ${FINOPS_DDL_AUTO:validate}
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+finops:
+  rpa-worker:
+    base-url: ${FINOPS_RPA_WORKER_URL:http://localhost:8103}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 15000
+    max-retries: 3
+    initial-backoff-ms: 250
+    circuit-failure-threshold: 3
+    circuit-open-cooldown-ms: 20000
+  sla:
+    scan-interval-ms: 30000
+    default-batch-sla-minutes: 120
+    manual-minutes-per-item: 6.5
+  cors:
+    allowed-origins: ${FINOPS_CORS_ORIGINS:http://localhost:5183,http://127.0.0.1:5183,http://localhost:3000}

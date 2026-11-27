@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:finops_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+finops:
+  rpa-worker:
+    base-url: http://localhost:18999
+    connect-timeout-ms: 500
+    read-timeout-ms: 1000
+    max-retries: 2
+    initial-backoff-ms: 10
+    circuit-failure-threshold: 2
+    circuit-open-cooldown-ms: 5000
+  sla:
+    scan-interval-ms: 600000
+    default-batch-sla-minutes: 120
+    manual-minutes-per-item: 6.5
