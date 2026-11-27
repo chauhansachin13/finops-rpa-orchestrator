@@ -1,0 +1,112 @@
+{
+  "generated_at": "2026-11-27T19:44:39.733535+00:00",
+  "dataset_size": 20000,
+  "training_duration_ms": 1595.12,
+  "ml_evaluation": {
+    "model_type": "CalibratedClassifierCV(HistGradientBoostingClassifier)",
+    "train_samples": 16000,
+    "test_samples": 4000,
+    "accuracy": 0.989,
+    "macro_f1": 0.9819,
+    "mean_predicted_confidence": 0.9881,
+    "per_class_metrics": {
+      "CRITICAL_BREAK": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 239
+      },
+      "DUPLICATE_ENTRY": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 237
+      },
+      "EXACT_MATCH": {
+        "precision": 0.9995,
+        "recall": 1.0,
+        "f1": 0.9998,
+        "support": 2152
+      },
+      "FEE_VARIANCE": {
+        "precision": 0.9757,
+        "recall": 0.8892,
+        "f1": 0.9305,
+        "support": 316
+      },
+      "FX_ROUNDING": {
+        "precision": 0.9397,
+        "recall": 0.9859,
+        "f1": 0.9623,
+        "support": 569
+      },
+      "TIMING_LAG": {
+        "precision": 1.0,
+        "recall": 0.9979,
+        "f1": 0.999,
+        "support": 487
+      }
+    }
+  },
+  "rpa_pipeline_benchmark": {
+    "batch_size": 2000,
+    "processing_duration_ms": 55,
+    "throughput_items_per_sec": 36363.6,
+    "auto_matched_count": 1108,
+    "auto_resolved_count": 179,
+    "hitl_required_count": 674,
+    "dlq_count": 39,
+    "stp_rate_pct": 64.35,
+    "estimated_hours_saved": 139.43,
+    "pipeline_steps": [
+      {
+        "step": "INGEST_FEED",
+        "status": "COMPLETED",
+        "duration_ms": 4,
+        "records_in": 2000,
+        "records_out": 2000,
+        "notes": "Ingested 2000 feed records from INSTITUTIONAL_BENCHMARK_HARNESS"
+      },
+      {
+        "step": "SCHEMA_VALIDATE",
+        "status": "COMPLETED",
+        "duration_ms": 1,
+        "records_in": 2000,
+        "records_out": 2000,
+        "notes": "Schema validated (2000 valid, 0 invalid)"
+      },
+      {
+        "step": "FX_NORMALIZE",
+        "status": "COMPLETED",
+        "duration_ms": 1,
+        "records_in": 2000,
+        "records_out": 2000,
+        "notes": "Normalized multi-currency amounts to USD equivalents"
+      },
+      {
+        "step": "DETERMINISTIC_RULE_MATCH",
+        "status": "COMPLETED",
+        "duration_ms": 4,
+        "records_in": 2000,
+        "records_out": 2000,
+        "notes": "Matched 1108 exact 3-way items; forwarding 892 for ML triage"
+      },
+      {
+        "step": "ML_EXCEPTION_CLASSIFY",
+        "status": "COMPLETED",
+        "duration_ms": 39,
+        "records_in": 2000,
+        "records_out": 2000,
+        "notes": "Evaluated calibrated HistGradientBoostingClassifier probabilities across 6 break categories"
+      },
+      {
+        "step": "AUTO_SETTLE_OR_ESCALATE",
+        "status": "COMPLETED_WITH_WARNINGS",
+        "duration_ms": 6,
+        "records_in": 2000,
+        "records_out": 2000,
+        "notes": "Auto-settled=1108, ML auto-reconciled=179, HITL=674, DLQ=39"
+      }
+    ]
+  }
+}
