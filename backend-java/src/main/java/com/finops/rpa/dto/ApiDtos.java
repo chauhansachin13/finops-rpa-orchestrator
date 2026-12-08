@@ -149,7 +149,10 @@ public final class ApiDtos {
             List<Map<String, Object>> guardrailChecks,
             String llmMode,
             String requestedBy,
-            Instant createdAt
+            Instant createdAt,
+            Double anomalyScore,
+            String anomalyTier,
+            boolean thinkingUsed
     ) {}
 
     public record SqlExplainApiRequest(

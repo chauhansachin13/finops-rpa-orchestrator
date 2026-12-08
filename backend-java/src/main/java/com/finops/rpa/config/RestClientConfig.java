@@ -15,9 +15,12 @@ public class RestClientConfig {
         factory.setConnectTimeout(Duration.ofMillis(properties.rpaWorker().connectTimeoutMs()));
         factory.setReadTimeout(Duration.ofMillis(properties.rpaWorker().readTimeoutMs()));
 
-        return RestClient.builder()
+        RestClient.Builder builder = RestClient.builder()
                 .baseUrl(properties.rpaWorker().baseUrl())
-                .requestFactory(factory)
-                .build();
+                .requestFactory(factory);
+        if (properties.rpaWorker().apiKey() != null && !properties.rpaWorker().apiKey().isBlank()) {
+            builder.defaultHeader("X-Worker-Api-Key", properties.rpaWorker().apiKey());
+        }
+        return builder.build();
     }
 }

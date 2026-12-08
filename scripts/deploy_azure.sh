@@ -4,6 +4,7 @@ set -euo pipefail
 RG="${1:-${AZURE_RESOURCE_GROUP:-rg-finops-rpa-ea}}"
 LOC="${2:-${AZURE_LOCATION:-eastasia}}"
 PG_PASS="${AZURE_PG_PASSWORD:-$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 18)Aa1!}"
+WORKER_KEY="${AZURE_WORKER_API_KEY:-$(openssl rand -hex 24)}"
 
 echo "==> Ensuring Azure resource providers are registered..."
 for ns in Microsoft.OperationalInsights Microsoft.Insights Microsoft.ContainerRegistry Microsoft.KeyVault Microsoft.DBforPostgreSQL Microsoft.App; do
@@ -21,7 +22,7 @@ az deployment group create \
   --resource-group "${RG}" \
   --name finops-rpa-deploy \
   --template-file infra/azure/main.bicep \
-  --parameters @infra/azure/parameters.json postgresAdminPassword="${PG_PASS}" deployContainerApps=false useAcrImages=false \
+  --parameters @infra/azure/parameters.json postgresAdminPassword="${PG_PASS}" workerApiKey="${WORKER_KEY}" deployContainerApps=false useAcrImages=false \
   --output table
 
 ACR_SERVER=$(az deployment group show -g "${RG}" -n finops-rpa-deploy --query properties.outputs.acrLoginServer.value -o tsv)
@@ -55,24 +56,25 @@ cleanup_fw
 trap - EXIT
 
 echo "==> Building linux/amd64 container images & pushing to ${ACR_SERVER}..."
+IMAGE_TAG="v$(date +%Y%m%d%H%M%S)"
 ACR_TOKEN=$(az acr login --name "${ACR_NAME}" --expose-token --output tsv --query accessToken)
 echo "${ACR_TOKEN}" | docker login "${ACR_SERVER}" --username 00000000-0000-0000-0000-000000000000 --password-stdin
 
-docker build --platform linux/amd64 -t "${ACR_SERVER}/finops-rpa-worker:latest" -f rpa-worker/Dockerfile .
-docker push "${ACR_SERVER}/finops-rpa-worker:latest"
+docker build --platform linux/amd64 -t "${ACR_SERVER}/finops-rpa-worker:${IMAGE_TAG}" -f rpa-worker/Dockerfile .
+docker push "${ACR_SERVER}/finops-rpa-worker:${IMAGE_TAG}"
 
-docker build --platform linux/amd64 -t "${ACR_SERVER}/finops-java-api:latest" ./backend-java
-docker push "${ACR_SERVER}/finops-java-api:latest"
+docker build --platform linux/amd64 -t "${ACR_SERVER}/finops-java-api:${IMAGE_TAG}" ./backend-java
+docker push "${ACR_SERVER}/finops-java-api:${IMAGE_TAG}"
 
-docker build --platform linux/amd64 -t "${ACR_SERVER}/finops-workbench-ui:latest" --build-arg "VITE_API_BASE_URL=${JAVA_URL}" ./frontend
-docker push "${ACR_SERVER}/finops-workbench-ui:latest"
+docker build --platform linux/amd64 -t "${ACR_SERVER}/finops-workbench-ui:${IMAGE_TAG}" --build-arg "VITE_API_BASE_URL=${JAVA_URL}" ./frontend
+docker push "${ACR_SERVER}/finops-workbench-ui:${IMAGE_TAG}"
 
-echo "==> Activating ACR Container App revisions declaratively via Bicep..."
+echo "==> Activating ACR Container App revisions declaratively via Bicep (${IMAGE_TAG})..."
 az deployment group create \
   --resource-group "${RG}" \
   --name finops-rpa-deploy \
   --template-file infra/azure/main.bicep \
-  --parameters @infra/azure/parameters.json postgresAdminPassword="${PG_PASS}" deployContainerApps=true useAcrImages=true \
+  --parameters @infra/azure/parameters.json postgresAdminPassword="${PG_PASS}" workerApiKey="${WORKER_KEY}" deployContainerApps=true useAcrImages=true imageTag="${IMAGE_TAG}" \
   --output table
 
 echo "==> Deployment complete!"

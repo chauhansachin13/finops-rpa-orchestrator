@@ -110,10 +110,14 @@ def run_mlops_and_drift_pipeline(
     with torch.no_grad():
         eval_t = torch.tensor(x_eval_s, dtype=torch.float32)
         recon_eval = model(eval_t)
-        mse_scores = torch.mean((eval_t - recon_eval) ** 2, dim=1).numpy()
+        raw_mse = torch.mean((eval_t - recon_eval) ** 2, dim=1).numpy()
+        mse_scores = np.log1p(raw_mse)
+        normal_mse = mse_scores[: len(x_norm_test)]
 
     ae_roc = round(float(roc_auc_score(y_eval, mse_scores)), 4)
     ae_pr = round(float(average_precision_score(y_eval, mse_scores)), 4)
+    p95_mse = round(float(np.percentile(normal_mse, 95)), 6)
+    p99_mse = round(float(np.percentile(normal_mse, 99)), 6)
 
     # Drift Monitoring: Baseline vs Stress-Regime Drift Batch
     drift_df = _simulate_stressed_drift_df(n_samples=4000, seed=777)
@@ -153,6 +157,17 @@ def run_mlops_and_drift_pipeline(
     models_dir = artifacts_dir / "models"
     models_dir.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), models_dir / "reconciliation_autoencoder.pt")
+    torch.save(
+        {
+            "state_dict": model.state_dict(),
+            "scaler_mean": scaler.mean_.astype(np.float32),
+            "scaler_scale": scaler.scale_.astype(np.float32),
+            "p95_mse": p95_mse,
+            "p99_mse": p99_mse,
+            "feature_columns": FEATURE_COLUMNS,
+        },
+        models_dir / "autoencoder_bundle.pt",
+    )
 
     report = {
         "generated_at": datetime.now(UTC).isoformat(),
@@ -163,6 +178,8 @@ def run_mlops_and_drift_pipeline(
             "final_train_mse": epoch_losses[-1],
             "roc_auc": ae_roc,
             "pr_auc": ae_pr,
+            "p95_mse_threshold": p95_mse,
+            "p99_mse_threshold": p99_mse,
         },
         "drift_monitor": {
             "psi_threshold": 0.20,
@@ -181,3 +198,42 @@ def run_mlops_and_drift_pipeline(
     }
     (artifacts_dir / "mlops_drift_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
+
+
+class ReconciliationAnomalyScorer:
+    """Real-time PyTorch Autoencoder inference wrapper for live exception triage."""
+
+    def __init__(self, bundle: dict[str, Any]) -> None:
+        cols = list(bundle["feature_columns"])
+        self.feature_columns = cols
+        self.mean = np.asarray(bundle["scaler_mean"], dtype=np.float32)
+        self.scale = np.where(np.asarray(bundle["scaler_scale"], dtype=np.float32) == 0.0, 1.0, np.asarray(bundle["scaler_scale"], dtype=np.float32))
+        self.p95_mse = float(bundle.get("p95_mse", 0.25))
+        self.p99_mse = float(bundle.get("p99_mse", 0.75))
+        self.model = ReconciliationAutoencoder(input_dim=len(cols))
+        self.model.load_state_dict(bundle["state_dict"])
+        self.model.eval()
+
+    @classmethod
+    def load_or_build(cls, artifacts_dir: Path) -> ReconciliationAnomalyScorer:
+        bundle_path = artifacts_dir / "models" / "autoencoder_bundle.pt"
+        if not bundle_path.exists():
+            run_mlops_and_drift_pipeline(artifacts_dir, dataset_size=6000, epochs=10)
+        bundle = torch.load(bundle_path, map_location="cpu", weights_only=False)
+        return cls(bundle)
+
+    def score_feature_dict(self, feature_map: dict[str, float]) -> dict[str, Any]:
+        vec = np.array([float(feature_map.get(col, 0.0)) for col in self.feature_columns], dtype=np.float32)
+        scaled = (vec - self.mean) / self.scale
+        tensor = torch.tensor(scaled, dtype=torch.float32).unsqueeze(0)
+        with torch.no_grad():
+            recon = self.model(tensor)
+            raw_mse = float(torch.mean((tensor - recon) ** 2).item())
+            mse = float(np.log1p(raw_mse))
+        tier = "SEVERE_ANOMALY" if mse >= self.p99_mse else ("ELEVATED" if mse >= self.p95_mse else "NORMAL")
+        return {
+            "recon_mse": round(mse, 4),
+            "p95_threshold": round(self.p95_mse, 4),
+            "p99_threshold": round(self.p99_mse, 4),
+            "anomaly_tier": tier,
+        }

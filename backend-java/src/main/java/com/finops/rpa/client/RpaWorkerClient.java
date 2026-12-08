@@ -128,6 +128,27 @@ public class RpaWorkerClient {
                 .body(new ParameterizedTypeReference<>() {});
     }
 
+    public Map<String, Object> runSqlBenchmarks() {
+        return restClient.post()
+                .uri("/sql/benchmarks/run")
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+    }
+
+    public Map<String, Object> runMlopsDrift() {
+        return restClient.post()
+                .uri("/mlops/drift/run")
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+    }
+
+    public Map<String, Object> runRagEval() {
+        return restClient.post()
+                .uri("/rag/eval/run")
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+    }
+
     public Map<String, Object> fetchWorkerHealth() {
         return restClient.get()
                 .uri("/health")

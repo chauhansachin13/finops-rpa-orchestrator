@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import hmac
 import json
 import time
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.agents.break_investigator import (
@@ -19,7 +21,7 @@ from app.config import settings
 from app.data_generator import simulate_messy_feed_batch
 from app.dq_governance import summarize_batch_dq
 from app.ml_classifier import ExceptionTriageModel
-from app.mlops_drift import run_mlops_and_drift_pipeline
+from app.mlops_drift import ReconciliationAnomalyScorer, run_mlops_and_drift_pipeline
 from app.pipeline import determine_routing, execute_rpa_pipeline
 from app.rag.evaluator import evaluate_policy_rag
 from app.schemas import (
@@ -42,6 +44,7 @@ class SqlExplainRequest(BaseModel):
 
 class WorkerState:
     model: ExceptionTriageModel | None = None
+    scorer: ReconciliationAnomalyScorer | None = None
     investigator: LangGraphBreakInvestigator | None = None
     batches_processed: int = 0
     items_processed: int = 0
@@ -63,8 +66,13 @@ def ensure_model_loaded() -> ExceptionTriageModel:
 
 
 def ensure_investigator_loaded() -> LangGraphBreakInvestigator:
+    if state.scorer is None:
+        state.scorer = ReconciliationAnomalyScorer.load_or_build(settings.artifacts_dir)
     if state.investigator is None:
-        state.investigator = LangGraphBreakInvestigator(settings.policies_dir)
+        state.investigator = LangGraphBreakInvestigator(
+            settings.policies_dir,
+            anomaly_scorer=state.scorer,
+        )
     return state.investigator
 
 
@@ -77,7 +85,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="FinOps RPA, Agentic RAG & SQL Intelligence Worker",
-    version="2.0.0",
+    version="3.0.0",
     description="Intelligent Robotic Process Automation, LangGraph Multi-Agent Investigator, PyTorch MLOps & PostgreSQL Tuning Worker",
     lifespan=lifespan,
 )
@@ -88,6 +96,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def enforce_worker_api_key(request: Request, call_next):
+    if (
+        settings.worker_api_key
+        and request.method != "OPTIONS"
+        and request.url.path not in {"/health", "/docs", "/openapi.json"}
+    ):
+        provided = request.headers.get("X-Worker-Api-Key", "")
+        if not hmac.compare_digest(provided, settings.worker_api_key):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized: invalid X-Worker-Api-Key"})
+    return await call_next(request)
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -181,6 +202,11 @@ def get_rag_eval() -> dict[str, Any]:
     return evaluate_policy_rag(settings.policies_dir, settings.rag_eval_path)
 
 
+@app.post("/rag/eval/run")
+def run_rag_eval_live() -> dict[str, Any]:
+    return evaluate_policy_rag(settings.policies_dir, settings.rag_eval_path)
+
+
 @app.get("/mlops/drift")
 def get_mlops_drift() -> dict[str, Any]:
     if settings.mlops_drift_path.exists():
@@ -188,10 +214,24 @@ def get_mlops_drift() -> dict[str, Any]:
     return run_mlops_and_drift_pipeline(settings.artifacts_dir)
 
 
+@app.post("/mlops/drift/run")
+def run_mlops_drift_live() -> dict[str, Any]:
+    report = run_mlops_and_drift_pipeline(settings.artifacts_dir)
+    state.scorer = ReconciliationAnomalyScorer.load_or_build(settings.artifacts_dir)
+    if state.investigator is not None:
+        state.investigator.anomaly_scorer = state.scorer
+    return report
+
+
 @app.get("/sql/benchmarks")
 def get_sql_benchmarks() -> dict[str, Any]:
     if settings.sql_benchmark_path.exists():
         return json.loads(settings.sql_benchmark_path.read_text(encoding="utf-8"))
+    return run_postgres_sql_benchmarks(settings.postgres_dsn, settings.sql_benchmark_path)
+
+
+@app.post("/sql/benchmarks/run")
+def run_sql_benchmarks_live() -> dict[str, Any]:
     return run_postgres_sql_benchmarks(settings.postgres_dsn, settings.sql_benchmark_path)
 
 

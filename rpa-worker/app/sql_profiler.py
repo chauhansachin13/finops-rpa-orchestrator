@@ -12,10 +12,15 @@ from typing import Any
 import psycopg
 
 FORBIDDEN_SQL_RE = re.compile(
-    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|VACUUM|EXECUTE|CALL|SET|DO)\b",
+    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|VACUUM|EXECUTE|CALL|SET|DO|MERGE|LOCK|ANALYZE|REINDEX|CLUSTER|REFRESH|COMMENT|SECURITY)\b",
     re.IGNORECASE,
 )
-BLOCKED_CATALOG_RE = re.compile(r"\b(pg_shadow|pg_authid|pg_sleep|pg_read_file)\b", re.IGNORECASE)
+ROW_LOCK_RE = re.compile(r"\bFOR\s+(?:NO\s+KEY\s+|KEY\s+)?(?:UPDATE|SHARE)\b", re.IGNORECASE)
+DOLLAR_QUOTE_RE = re.compile(r"\$[a-zA-Z0-9_]*\$")
+BLOCKED_CATALOG_RE = re.compile(
+    r"\b(pg_shadow|pg_authid|pg_sleep|pg_read_file|pg_roles|pg_user|pg_hba_file_rules|pg_config|pg_terminate_backend|pg_cancel_backend|pg_stat_[a-z_]*|pg_ls_[a-z_]*)\b",
+    re.IGNORECASE,
+)
 
 
 def validate_readonly_sql(sql: str) -> str:
@@ -24,14 +29,16 @@ def validate_readonly_sql(sql: str) -> str:
     cleaned = re.sub(r"--[^\n]*", " ", cleaned).strip()
     if not cleaned:
         raise ValueError("SQL query cannot be empty")
+    if DOLLAR_QUOTE_RE.search(cleaned):
+        raise ValueError("Dollar-quoted blocks are rejected by read-only AST guard")
     if ";" in cleaned.rstrip(";"):
         raise ValueError("Multiple SQL statements are rejected by read-only AST guard")
     cleaned = cleaned.rstrip(";").strip()
     upper = cleaned.upper()
     if not (upper.startswith("SELECT ") or upper.startswith("WITH ")):
         raise ValueError("Only SELECT or WITH CTE read-only queries are allowed")
-    if FORBIDDEN_SQL_RE.search(cleaned):
-        raise ValueError("Mutating or privileged SQL keyword rejected by read-only guard")
+    if FORBIDDEN_SQL_RE.search(cleaned) or ROW_LOCK_RE.search(cleaned):
+        raise ValueError("Mutating, locking, or privileged SQL keyword rejected by read-only guard")
     if BLOCKED_CATALOG_RE.search(cleaned):
         raise ValueError("Restricted system catalog/function rejected")
     return cleaned

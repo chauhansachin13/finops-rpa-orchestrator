@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Database, Play, ShieldAlert } from "lucide-react";
+import { Database, Play, RefreshCw, ShieldAlert } from "lucide-react";
 import { apiClient } from "../api/client";
 import type { SqlBenchmarkReport, SqlExplainResponse } from "../types/finops";
 
 interface Props {
   benchmarks: SqlBenchmarkReport | null;
+  onRunBenchmarks?: () => Promise<void>;
 }
 
 const PRESET_QUERIES: Array<{ label: string; sql: string }> = [
@@ -30,11 +31,12 @@ const PRESET_QUERIES: Array<{ label: string; sql: string }> = [
   },
 ];
 
-export function SqlTuningLab({ benchmarks }: Props) {
+export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
   const [sqlInput, setSqlInput] = useState(PRESET_QUERIES[0].sql);
   const [explainResult, setExplainResult] = useState<SqlExplainResponse | null>(null);
   const [explainError, setExplainError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [rebenching, setRebenching] = useState(false);
 
   const handleRunExplain = async () => {
     setRunning(true);
@@ -62,16 +64,35 @@ export function SqlTuningLab({ benchmarks }: Props) {
               Composite B-Tree, Covering INCLUDE, Partial, and BRIN indexes.
             </p>
           </div>
-          {benchmarks && (
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-              <span className="badge badge-emerald tabular-nums">
-                BRIN Savings: {benchmarks.brin_vs_btree_savings_pct.toFixed(1)}% ({benchmarks.brin_ts_size_kb} KB vs {benchmarks.btree_ts_size_kb} KB)
-              </span>
-              <span className="badge badge-cyan tabular-nums">
-                {benchmarks.benchmark_rows.toLocaleString()} rows
-              </span>
-            </div>
-          )}
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+            {benchmarks && (
+              <>
+                <span className="badge badge-emerald tabular-nums">
+                  BRIN Savings: {benchmarks.brin_vs_btree_savings_pct.toFixed(1)}% ({benchmarks.brin_ts_size_kb} KB vs {benchmarks.btree_ts_size_kb} KB)
+                </span>
+                <span className="badge badge-cyan tabular-nums">
+                  {benchmarks.benchmark_rows.toLocaleString()} rows
+                </span>
+              </>
+            )}
+            {onRunBenchmarks && (
+              <button
+                type="button"
+                className="btn"
+                disabled={rebenching}
+                onClick={async () => {
+                  setRebenching(true);
+                  try {
+                    await onRunBenchmarks();
+                  } finally {
+                    setRebenching(false);
+                  }
+                }}
+              >
+                <RefreshCw size={14} /> {rebenching ? "Benchmarking 120k..." : "Re-run 120k Benchmark"}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="table-wrap">

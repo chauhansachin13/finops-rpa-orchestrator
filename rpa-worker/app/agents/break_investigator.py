@@ -1,15 +1,22 @@
-"""LangGraph Goal-Driven Multi-Agent Break Investigator with Guardrails & Policy RAG."""
+"""LangGraph Goal-Driven Multi-Agent Break Investigator with Guardrails, PyTorch Anomaly Scoring & Policy RAG."""
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from typing import Any, TypedDict
 
+import httpx
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from app.dq_governance import mask_pii_text
+from app.ml_classifier import RAIL_MAP
+from app.mlops_drift import ReconciliationAnomalyScorer
 from app.rag.policy_rag import CustodianPolicyRag, check_prompt_injection, compute_faithfulness
+
+POLICY_CITE_RE = re.compile(r"\b(POL-[A-Z]+-\d+)\b")
 
 
 class InvestigationRequest(BaseModel):
@@ -43,11 +50,16 @@ class InvestigationResult(BaseModel):
     agent_trace: list[dict[str, Any]]
     guardrail_checks: list[dict[str, Any]]
     llm_mode: str
+    anomaly_score: float | None = None
+    anomaly_tier: str | None = None
+    thinking_used: bool = False
 
 
 class AgentGraphState(TypedDict, total=False):
     req: InvestigationRequest
     rag: CustodianPolicyRag
+    scorer: ReconciliationAnomalyScorer | None
+    http_client: httpx.Client | None
     blocked: bool
     block_reason: str
     evidence: dict[str, Any]
@@ -59,11 +71,36 @@ class AgentGraphState(TypedDict, total=False):
     root_cause_summary: str
     faithfulness_score: float
     llm_mode: str
+    anomaly_score: float | None
+    anomaly_tier: str | None
+    thinking_used: bool
     agent_trace: list[dict[str, Any]]
+
+
+def _build_feature_vector(req: InvestigationRequest) -> dict[str, float]:
+    has_match = 1.0 if req.ledger_amount is not None else 0.0
+    base_amt = max(abs(req.ledger_amount or req.feed_amount), 1.0)
+    delta_pct = abs(req.feed_amount - (req.ledger_amount or 0.0)) / base_amt if has_match else 1.0
+    return {
+        "has_ledger_match": has_match,
+        "amount_delta_pct": float(delta_pct),
+        "bps_variance": float(req.bps_variance),
+        "abs_amount_delta_usd": float(req.amount_delta_usd),
+        "date_lag_hours": float(req.date_lag_hours),
+        "signed_date_lag_hours": float(req.date_lag_hours),
+        "fuzzy_jaccard": 1.0 if has_match else 0.0,
+        "fuzzy_levenshtein": 1.0 if has_match else 0.0,
+        "is_duplicate_ref": 1.0 if req.seen_duplicate_count > 1 else 0.0,
+        "seen_duplicate_count": float(req.seen_duplicate_count),
+        "fx_cross_currency": 1.0 if req.currency.upper() != "USD" else 0.0,
+        "counterparty_hist_break_rate": float(req.counterparty_hist_break_rate),
+        "rail_code": RAIL_MAP.get(req.rail.upper(), 1.0),
+    }
 
 
 def _evidence_collector_node(state: AgentGraphState) -> dict[str, Any]:
     req = state["req"]
+    scorer = state.get("scorer")
     trace = list(state.get("agent_trace", []))
 
     safe_cp, cp_pii = mask_pii_text(req.counterparty)
@@ -88,6 +125,13 @@ def _evidence_collector_node(state: AgentGraphState) -> dict[str, Any]:
             ],
         }
 
+    ae_score: float | None = None
+    ae_tier: str | None = None
+    if scorer is not None:
+        ae_out = scorer.score_feature_dict(_build_feature_vector(req))
+        ae_score = float(ae_out["recon_mse"])
+        ae_tier = str(ae_out["anomaly_tier"])
+
     evidence = {
         "case_code": req.case_code,
         "counterparty": safe_cp,
@@ -103,7 +147,10 @@ def _evidence_collector_node(state: AgentGraphState) -> dict[str, Any]:
         "seen_duplicate_count": req.seen_duplicate_count,
         "pii_masked_tokens": pii_total,
         "operator_question": safe_q,
+        "autoencoder_mse": ae_score,
+        "autoencoder_tier": ae_tier,
     }
+    ae_note = f", PyTorch_AE_MSE={ae_score} ({ae_tier})" if ae_score is not None else ""
     trace.append(
         {
             "agent": "EvidenceCollectorAgent",
@@ -111,11 +158,17 @@ def _evidence_collector_node(state: AgentGraphState) -> dict[str, Any]:
             "summary": (
                 f"Collected 3-way diff for {req.case_code}: delta=${evidence['amount_delta_usd']:,.2f}, "
                 f"{evidence['bps_variance']} bps, lag={evidence['date_lag_hours']}h, "
-                f"hist_break_rate={evidence['counterparty_hist_break_rate']:.2%}"
+                f"hist_break_rate={evidence['counterparty_hist_break_rate']:.2%}{ae_note}"
             ),
         }
     )
-    return {"blocked": False, "evidence": evidence, "agent_trace": trace}
+    return {
+        "blocked": False,
+        "evidence": evidence,
+        "anomaly_score": ae_score,
+        "anomaly_tier": ae_tier,
+        "agent_trace": trace,
+    }
 
 
 def _policy_rag_node(state: AgentGraphState) -> dict[str, Any]:
@@ -209,6 +262,66 @@ def _critic_guardrail_node(state: AgentGraphState) -> dict[str, Any]:
     }
 
 
+def _call_anthropic_grounded(
+    api_key: str,
+    model_name: str,
+    thinking_budget: int,
+    ev: dict[str, Any],
+    hits: list[dict[str, str]],
+    cited: list[str],
+    action: str,
+    requires_checker: bool,
+    http_client: httpx.Client | None,
+) -> tuple[str | None, bool, str | None]:
+    """Call Anthropic Messages API with extended thinking and strict SOP grounding."""
+    sop_context = "\n\n".join(h["full_text"] for h in hits)
+    prompt = (
+        "You are a senior institutional FinOps Custody Operations Architect. "
+        "Synthesize a concise, factual root-cause brief (3-4 sentences max) ONLY from the telemetry and Custodian SOPs below. "
+        f"Do NOT invent numbers or cite any policy ID outside [{', '.join(cited)}]. "
+        f"You MUST conclude with the exact approved action '{action}' and Maker-Checker status ({'OPS_CHECKER required' if requires_checker else 'OPS_ANALYST eligible'}).\n\n"
+        f"TELEMETRY JSON:\n{json.dumps(ev, default=str)}\n\nCUSTODIAN SOP CLAUSES:\n{sop_context}"
+    )
+    payload: dict[str, Any] = {
+        "model": model_name,
+        "max_tokens": max(1024, thinking_budget + 512) if thinking_budget >= 1024 else 512,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    thinking_enabled = thinking_budget >= 1024
+    if thinking_enabled:
+        payload["thinking"] = {"type": "enabled", "budget_tokens": thinking_budget}
+    else:
+        payload["temperature"] = 0.0
+
+    headers = {
+        "x-api-key": api_key,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+    }
+    own_client = http_client is None
+    client = http_client or httpx.Client(timeout=20.0)
+    try:
+        resp = client.post("https://api.anthropic.com/v1/messages", headers=headers, json=payload)
+        if resp.status_code != 200:
+            return None, False, f"anthropic_http_{resp.status_code}"
+        data = resp.json()
+        blocks = data.get("content", [])
+        used_thinking = any(b.get("type") == "thinking" for b in blocks)
+        text_parts = [b.get("text", "").strip() for b in blocks if b.get("type") == "text"]
+        text = " ".join(p for p in text_parts if p).strip()
+        if not text:
+            return None, used_thinking, "anthropic_empty_response"
+        mentioned = set(POLICY_CITE_RE.findall(text))
+        if mentioned - set(cited):
+            return None, used_thinking, f"ungrounded_policy_citation:{sorted(mentioned - set(cited))}"
+        return text, used_thinking, None
+    except Exception as exc:
+        return None, False, f"anthropic_error:{type(exc).__name__}"
+    finally:
+        if own_client:
+            client.close()
+
+
 def _synthesis_node(state: AgentGraphState) -> dict[str, Any]:
     if state.get("blocked"):
         reason = state.get("block_reason", "Blocked by safety firewall")
@@ -220,6 +333,7 @@ def _synthesis_node(state: AgentGraphState) -> dict[str, Any]:
             "cited_policies": [],
             "policy_hits": [],
             "llm_mode": "guardrail-refusal",
+            "thinking_used": False,
         }
 
     req = state["req"]
@@ -228,6 +342,7 @@ def _synthesis_node(state: AgentGraphState) -> dict[str, Any]:
     cited = state.get("cited_policies", [])
     action = state["recommended_action"]
     requires_checker = state["requires_checker_approval"]
+    checks = list(state.get("guardrail_checks", []))
     trace = list(state.get("agent_trace", []))
 
     primary_pol = cited[0] if cited else "POL-SETTLE-01"
@@ -237,16 +352,17 @@ def _synthesis_node(state: AgentGraphState) -> dict[str, Any]:
         if requires_checker
         else "Eligible for OPS_ANALYST or OPS_CHECKER sign-off under SOP thresholds."
     )
+    ae_note = (
+        f" PyTorch Autoencoder MSE={ev['autoencoder_mse']} ({ev['autoencoder_tier']})."
+        if ev.get("autoencoder_mse") is not None
+        else ""
+    )
 
-    llm_mode = "offline-deterministic"
-    if os.getenv("ANTHROPIC_API_KEY") and os.getenv("FINOPS_LLM_PROVIDER", "offline") == "anthropic":
-        llm_mode = "anthropic-optional-grounded"
-
-    summary = (
+    deterministic_summary = (
         f"[{req.case_code}] Classified as {req.predicted_category} "
         f"(ML confidence {req.ml_confidence:.1%}) for {ev['counterparty']} on {req.rail}. "
         f"Observed USD delta=${ev['amount_delta_usd']:,.2f}, variance={ev['bps_variance']} bps, "
-        f"settlement lag={ev['date_lag_hours']}h, counterparty break rate={ev['counterparty_hist_break_rate']:.2%}. "
+        f"settlement lag={ev['date_lag_hours']}h, counterparty break rate={ev['counterparty_hist_break_rate']:.2%}.{ae_note} "
         f"Per {primary_pol} ({hits[0]['section_title'] if hits else 'SOP'}): {top_excerpt} "
         f"Recommended action: {action}. {checker_note}"
     )
@@ -255,20 +371,74 @@ def _synthesis_node(state: AgentGraphState) -> dict[str, Any]:
         f"{req.case_code} {req.predicted_category} {ev['counterparty']} {req.rail} "
         f"{ev['amount_delta_usd']:,.2f} {ev['bps_variance']} {ev['date_lag_hours']} "
         f"{ev['counterparty_hist_break_rate']:.2%} {req.ml_confidence:.1%} {action} "
-        f"OPS_CHECKER OPS_ANALYST Maker-Checker"
+        f"OPS_CHECKER OPS_ANALYST Maker-Checker Autoencoder MSE {ev.get('autoencoder_mse', '')} {ev.get('autoencoder_tier', '')}"
     ]
+
+    api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    provider = os.getenv("FINOPS_LLM_PROVIDER", "auto").strip().lower()
+    model_name = os.getenv("FINOPS_ANTHROPIC_MODEL", "claude-opus-4-1-20250805").strip()
+    thinking_budget = int(os.getenv("FINOPS_ANTHROPIC_THINKING_BUDGET", "2048"))
+
+    summary = deterministic_summary
+    llm_mode = "offline-deterministic"
+    thinking_used = False
+
+    if api_key and provider in {"auto", "anthropic"}:
+        claude_text, used_thinking, fallback_reason = _call_anthropic_grounded(
+            api_key=api_key,
+            model_name=model_name,
+            thinking_budget=thinking_budget,
+            ev=ev,
+            hits=hits,
+            cited=cited,
+            action=action,
+            requires_checker=requires_checker,
+            http_client=state.get("http_client"),
+        )
+        if claude_text is not None:
+            claude_faith = compute_faithfulness(claude_text, evidence_pool)
+            if claude_faith >= 0.30:
+                summary = claude_text
+                thinking_used = used_thinking
+                llm_mode = f"anthropic:{model_name}{'+thinking' if used_thinking else ''}"
+                checks.append(
+                    {
+                        "check": "LLM_GROUNDING_GATE",
+                        "passed": True,
+                        "detail": f"Claude citations verified against SOP pool (faithfulness={claude_faith:.4f})",
+                    }
+                )
+            else:
+                checks.append(
+                    {
+                        "check": "LLM_GROUNDING_GATE",
+                        "passed": False,
+                        "detail": f"Low LLM faithfulness ({claude_faith:.4f}); reverted to deterministic SOP brief",
+                    }
+                )
+        else:
+            checks.append(
+                {
+                    "check": "LLM_GROUNDING_GATE",
+                    "passed": True,
+                    "detail": f"Deterministic SOP fallback ({fallback_reason})",
+                }
+            )
+
     faith = compute_faithfulness(summary, evidence_pool)
     trace.append(
         {
             "agent": "SynthesisVerifierAgent",
             "status": "COMPLETED",
-            "summary": f"Generated policy-cited brief (faithfulness={faith:.4f}, mode={llm_mode})",
+            "summary": f"Generated policy-cited brief (faithfulness={faith:.4f}, mode={llm_mode}, thinking={thinking_used})",
         }
     )
     return {
         "root_cause_summary": summary,
         "faithfulness_score": faith,
+        "guardrail_checks": checks,
         "llm_mode": llm_mode,
+        "thinking_used": thinking_used,
         "agent_trace": trace,
     }
 
@@ -291,12 +461,27 @@ def build_investigator_graph():
 class LangGraphBreakInvestigator:
     """Runs the compiled LangGraph multi-agent break investigation pipeline."""
 
-    def __init__(self, policies_dir) -> None:
+    def __init__(
+        self,
+        policies_dir,
+        anomaly_scorer: ReconciliationAnomalyScorer | None = None,
+        http_client: httpx.Client | None = None,
+    ) -> None:
         self.rag = CustodianPolicyRag(policies_dir)
+        self.anomaly_scorer = anomaly_scorer
+        self.http_client = http_client
         self.graph = build_investigator_graph()
 
     def investigate(self, req: InvestigationRequest) -> InvestigationResult:
-        out = self.graph.invoke({"req": req, "rag": self.rag, "agent_trace": []})
+        out = self.graph.invoke(
+            {
+                "req": req,
+                "rag": self.rag,
+                "scorer": self.anomaly_scorer,
+                "http_client": self.http_client,
+                "agent_trace": [],
+            }
+        )
         hits = [
             {k: v for k, v in item.items() if k != "full_text"}
             for item in out.get("policy_hits", [])
@@ -313,4 +498,7 @@ class LangGraphBreakInvestigator:
             agent_trace=list(out.get("agent_trace", [])),
             guardrail_checks=list(out.get("guardrail_checks", [])),
             llm_mode=str(out.get("llm_mode", "offline-deterministic")),
+            anomaly_score=out.get("anomaly_score"),
+            anomaly_tier=out.get("anomaly_tier"),
+            thinking_used=bool(out.get("thinking_used", False)),
         )

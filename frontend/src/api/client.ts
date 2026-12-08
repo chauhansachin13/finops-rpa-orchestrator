@@ -61,6 +61,12 @@ export const apiClient = {
     }),
   getMlopsDrift: (): Promise<MlopsDriftReport> => requestJson("/api/v1/analytics/mlops-drift"),
   getRagEval: (): Promise<RagEvalReport> => requestJson("/api/v1/analytics/rag-eval"),
+  runSqlBenchmarks: (): Promise<SqlBenchmarkReport> =>
+    requestJson("/api/v1/analytics/sql-benchmarks/run", { method: "POST" }),
+  runMlopsDrift: (): Promise<MlopsDriftReport> =>
+    requestJson("/api/v1/analytics/mlops-drift/run", { method: "POST" }),
+  runRagEval: (): Promise<RagEvalReport> =>
+    requestJson("/api/v1/analytics/rag-eval/run", { method: "POST" }),
   resetCircuitBreaker: (): Promise<CircuitBreakerStatus> =>
     requestJson("/api/v1/analytics/circuit-breaker/reset", { method: "POST" }),
   triggerSlaScan: (): Promise<{ escalatedCount: number }> =>

@@ -31,6 +31,7 @@ import com.finops.rpa.repository.ExternalFeedItemRepository;
 import com.finops.rpa.repository.LedgerEntryRepository;
 import com.finops.rpa.repository.RpaBatchRepository;
 import com.finops.rpa.repository.RpaBotRunRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
@@ -74,6 +75,7 @@ public class BatchOrchestrationService {
     private final AuditService auditService;
     private final AppProperties properties;
     private final ObjectMapper objectMapper;
+    private final Optional<MeterRegistry> meterRegistry;
 
     public BatchOrchestrationService(
             RpaBatchRepository batchRepository,
@@ -85,7 +87,8 @@ public class BatchOrchestrationService {
             RpaWorkerClient workerClient,
             AuditService auditService,
             AppProperties properties,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            Optional<MeterRegistry> meterRegistry
     ) {
         this.batchRepository = batchRepository;
         this.feedItemRepository = feedItemRepository;
@@ -97,6 +100,7 @@ public class BatchOrchestrationService {
         this.auditService = auditService;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
     }
 
     public List<RpaBatch> listBatches() {
@@ -197,6 +201,9 @@ public class BatchOrchestrationService {
             if (headerLine == null || headerLine.isBlank()) {
                 throw new IllegalStateException("CSV file is missing a header row");
             }
+            if (headerLine.startsWith("\uFEFF")) {
+                headerLine = headerLine.substring(1);
+            }
             List<String> headers = parseCsvLine(headerLine);
             Map<String, Integer> colIdx = new HashMap<>();
             for (int i = 0; i < headers.size(); i++) {
@@ -211,14 +218,14 @@ public class BatchOrchestrationService {
                 }
                 rowNum++;
                 List<String> cols = parseCsvLine(line);
-                String feedRef = csvCol(cols, colIdx, "feed_ref", "feedref");
+                String feedRef = sanitizeCsvText(csvCol(cols, colIdx, "feed_ref", "feedref"));
                 if (feedRef == null || feedRef.isBlank()) {
                     feedRef = "CSV-ROW-" + rowNum + "-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
                 }
-                String expectedLedgerRef = csvCol(cols, colIdx, "expected_ledger_ref", "expectedledgerref");
-                String accountId = firstNonBlank(csvCol(cols, colIdx, "account_id", "accountid"), null, "CUST-CSV-01");
-                String counterparty = firstNonBlank(csvCol(cols, colIdx, "counterparty", "cp"), null, "State Street Bank & Trust");
-                String rail = firstNonBlank(csvCol(cols, colIdx, "rail", "payment_rail"), null, "SWIFT_MT940");
+                String expectedLedgerRef = sanitizeCsvText(csvCol(cols, colIdx, "expected_ledger_ref", "expectedledgerref"));
+                String accountId = sanitizeCsvText(firstNonBlank(csvCol(cols, colIdx, "account_id", "accountid"), null, "CUST-CSV-01"));
+                String counterparty = sanitizeCsvText(firstNonBlank(csvCol(cols, colIdx, "counterparty", "cp"), null, "State Street Bank & Trust"));
+                String rail = sanitizeCsvText(firstNonBlank(csvCol(cols, colIdx, "rail", "payment_rail"), null, "SWIFT_MT940"));
                 String currency = firstNonBlank(csvCol(cols, colIdx, "currency", "ccy"), null, "USD").toUpperCase();
                 if (currency.length() != 3) {
                     throw new IllegalStateException("Invalid 3-letter currency on CSV row " + rowNum + ": " + currency);
@@ -546,6 +553,7 @@ public class BatchOrchestrationService {
                     ? "COMPLETED"
                     : (s.hitlRequiredCount() == 0 ? "DEAD_LETTER" : "PARTIAL_EXCEPTION"));
             batchRepository.save(batch);
+            meterRegistry.ifPresent(r -> r.counter("finops.rpa.batches.executed", "status", batch.getStatus()).increment());
 
             auditService.record(
                     "RPA_BOT_RUN",
@@ -608,6 +616,7 @@ public class BatchOrchestrationService {
             batch.setDlqCount(feedItems.size());
             batch.setStpRatePct(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             batchRepository.save(batch);
+            meterRegistry.ifPresent(r -> r.counter("finops.rpa.batches.executed", "status", batch.getStatus()).increment());
 
             auditService.record(
                     "CIRCUIT_BREAKER",
@@ -684,5 +693,19 @@ public class BatchOrchestrationService {
         }
         out.add(cur.toString());
         return out;
+    }
+
+    private static String sanitizeCsvText(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (!trimmed.isEmpty()) {
+            char first = trimmed.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                return "'" + trimmed;
+            }
+        }
+        return trimmed;
     }
 }

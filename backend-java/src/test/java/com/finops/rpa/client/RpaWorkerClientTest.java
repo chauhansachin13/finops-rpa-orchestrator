@@ -58,7 +58,7 @@ class RpaWorkerClientTest {
             AppProperties props = new AppProperties(
                     new AppProperties.RpaWorkerProperties(
                             "http://localhost:" + port,
-                            500, 1000, 3, 10, 2, 10000
+                            500, 1000, 3, 10, 2, 10000, ""
                     ),
                     new AppProperties.SlaProperties(30000, 120, 6.5),
                     new AppProperties.CorsProperties(List.of("http://localhost:5183"))

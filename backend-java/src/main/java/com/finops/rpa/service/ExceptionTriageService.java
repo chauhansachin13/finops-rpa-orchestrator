@@ -23,6 +23,7 @@ import com.finops.rpa.repository.ExceptionCaseRepository;
 import com.finops.rpa.repository.ExternalFeedItemRepository;
 import com.finops.rpa.repository.LedgerEntryRepository;
 import com.finops.rpa.repository.RpaBatchRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
@@ -33,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -50,6 +52,7 @@ public class ExceptionTriageService {
     private final RpaWorkerClient workerClient;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final Optional<MeterRegistry> meterRegistry;
 
     public ExceptionTriageService(
             ExceptionCaseRepository exceptionRepository,
@@ -60,7 +63,8 @@ public class ExceptionTriageService {
             AccessControlService accessControlService,
             RpaWorkerClient workerClient,
             AuditService auditService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            Optional<MeterRegistry> meterRegistry
     ) {
         this.exceptionRepository = exceptionRepository;
         this.feedItemRepository = feedItemRepository;
@@ -71,6 +75,13 @@ public class ExceptionTriageService {
         this.workerClient = workerClient;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
+    }
+
+    public ExceptionCaseView getException(Long exceptionId) {
+        ExceptionCase ec = exceptionRepository.findById(exceptionId)
+                .orElseThrow(() -> new IllegalArgumentException("ExceptionCase not found: " + exceptionId));
+        return toView(ec);
     }
 
     public List<ExceptionCaseView> listExceptions(String resolutionMode, String category, String severity) {
@@ -328,6 +339,10 @@ public class ExceptionTriageService {
         entity.setLlmMode(resp.llmMode());
         entity.setRequestedBy(actor);
         entity = investigationRepository.save(entity);
+        meterRegistry.ifPresent(r -> r.counter(
+                "finops.rpa.agent.investigations",
+                "blocked", String.valueOf(resp.blockedByGuardrail())
+        ).increment());
 
         auditService.record(
                 "AGENT_INVESTIGATION",
@@ -344,12 +359,24 @@ public class ExceptionTriageService {
                 )
         );
 
-        return toInvestigationView(entity, resp.blockedByGuardrail());
+        return toInvestigationView(
+                entity,
+                resp.blockedByGuardrail(),
+                resp.anomalyScore(),
+                resp.anomalyTier(),
+                Boolean.TRUE.equals(resp.thinkingUsed())
+        );
     }
 
     public List<AgentInvestigationView> listInvestigations(Long exceptionId) {
         return investigationRepository.findByExceptionCaseIdOrderByCreatedAtDesc(exceptionId).stream()
-                .map(inv -> toInvestigationView(inv, "BLOCKED_BY_GUARDRAIL".equals(inv.getRecommendedAction())))
+                .map(inv -> toInvestigationView(
+                        inv,
+                        "BLOCKED_BY_GUARDRAIL".equals(inv.getRecommendedAction()),
+                        null,
+                        null,
+                        inv.getLlmMode() != null && inv.getLlmMode().contains("+thinking")
+                ))
                 .toList();
     }
 
@@ -452,7 +479,13 @@ public class ExceptionTriageService {
         return 0.04;
     }
 
-    private AgentInvestigationView toInvestigationView(AgentInvestigation inv, boolean blocked) {
+    private AgentInvestigationView toInvestigationView(
+            AgentInvestigation inv,
+            boolean blocked,
+            Double anomalyScore,
+            String anomalyTier,
+            boolean thinkingUsed
+    ) {
         List<String> policies = (inv.getCitedPolicies() == null || inv.getCitedPolicies().isBlank())
                 ? List.of()
                 : Arrays.stream(inv.getCitedPolicies().split(","))
@@ -473,7 +506,10 @@ public class ExceptionTriageService {
                 deserializeListMap(inv.getGuardrailChecksJson()),
                 inv.getLlmMode(),
                 inv.getRequestedBy(),
-                inv.getCreatedAt()
+                inv.getCreatedAt(),
+                anomalyScore,
+                anomalyTier,
+                thinkingUsed
         );
     }
 

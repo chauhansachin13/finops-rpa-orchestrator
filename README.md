@@ -128,20 +128,19 @@ az bicep build --file infra/azure/main.bicep --stdout > /dev/null
 
 ## Verification & Quality Gates
 
-- **Python (`rpa-worker/`)**: `ruff check .` (`All checks passed!`) and `pytest -v` — **`10 passed`** across `test_agents_rag.py`, `test_api.py`, `test_dq_mlops_sql.py`, `test_ml_classifier.py`, and `test_pipeline.py`.
-- **Java (`backend-java/`)**: `mvn -B test` — **`6 passed, 0 failed, 0 errors`** (`MakerCheckerAndAgentTest`, `BatchOrchestrationServiceTest`, `ExceptionTriageServiceTest`, `RpaWorkerClientTest`, `ApiIntegrationTest`); `mvn -B package -DskipTests` succeeded.
-- **React Frontend (`frontend/`)**: `npm run build` (`tsc -b && vite build`) — **`1,585` modules** transformed cleanly in **`622 ms`**.
-- **Azure Bicep (`infra/azure/main.bicep`)**: `az bicep build --file infra/azure/main.bicep --stdout > /dev/null` succeeded (`AZURE_BICEP_OK`).
-- **Live 4-Tier E2E Verification**: Verified Python `:8103` + Java `:8083` against live PostgreSQL 16 `finops_rpa` (`CSV` multipart ingestion -> `HTTP 201`, Maker-Checker `AUDITOR` & high-value `OPS_ANALYST` `HTTP 403` enforcement, LangGraph diagnosis + prompt-injection block persisted in `agent_investigations`, live `v_stp_kpis` ROI aggregation, safe `EXPLAIN (ANALYZE, BUFFERS)` + `DELETE` keyword block `HTTP 400`, MLOps & RAG eval endpoints).
+- **Python (`rpa-worker/`)**: `ruff check .` (`All checks passed!`) and `pytest -v` — **`12 passed`** across `test_agents_rag.py` (including Claude extended-thinking + hallucination gate mock), `test_api.py`, `test_dq_mlops_sql.py` (including `X-Worker-Api-Key` `401` auth + hardened SQL AST), `test_ml_classifier.py`, and `test_pipeline.py`.
+- **Java (`backend-java/`)**: `mvn -B test` — **`7 passed, 0 failed, 0 errors`** (`MakerCheckerAndAgentTest` including CSV BOM/formula-injection defense + correlation ID, `BatchOrchestrationServiceTest`, `ExceptionTriageServiceTest`, `RpaWorkerClientTest`, `ApiIntegrationTest`); `mvn -B package -DskipTests` succeeded.
+- **React Frontend (`frontend/`)**: `npm test` (`vitest run`) — **`1 passed`** (`src/App.test.tsx`); `npm run build` (`tsc -b && vite build`) — **`1,585` modules** transformed cleanly in **`569 ms`**.
+- **Azure Bicep (`infra/azure/main.bicep`)**: `az bicep build --file infra/azure/main.bicep --stdout > /dev/null` succeeded (`BICEP_OK`).
+- **Live 4-Tier Cloud & Browser E2E Verification**: Verified Python + Java + React Workbench + Azure PostgreSQL 16 (`finopsrpa-ui-prod` / `finopsrpa-java-prod` / `finopsrpa-worker-prod` in `eastasia`), enforcing `X-Worker-Api-Key` (`401` without secret), Maker-Checker `403`, live LangGraph + PyTorch MSE scoring, and `Index Only Scan` on `120,000` benchmark rows.
 
 ---
 
 ## Limitations
 
-- **No LLM call.** The LangGraph investigator runs four fixed steps with rule-based decisions and a text template.
-- **No login.** Roles come from the `X-FinOps-Role` request header, which the caller chooses, and a missing header counts as `OPS_CHECKER`. The maker-checker rules only become a real control once authentication (for example OAuth2 or JWT) is added.
-- **Synthetic data.** All ML, drift and SQL figures come from generated data.
-- **Small evaluations.** The RAG evaluation has 8 queries and the prompt-injection test has 5 probes.
+- **Optional External LLM Key:** When `ANTHROPIC_API_KEY` is provided (`FINOPS_LLM_PROVIDER=auto|anthropic`), LangGraph calls Anthropic's Messages API (supporting Claude extended thinking under `LLM_GROUNDING_GATE` citation verification). Without an external key, synthesis falls back cleanly to the grounded `offline-deterministic` SOP composer.
+- **Demo RBAC Header:** Operator roles come from `X-FinOps-Role` (defaulting to `OPS_CHECKER` when omitted); production custody deployments should map roles from verified OAuth2/JWT claims, while service-to-service worker traffic enforces `X-Worker-Api-Key`.
+- **Synthetic & Small Evaluation Harness:** ML, drift, and 120k SQL benchmarks use reproducible synthetic institutional data; the Policy RAG harness covers `8` golden queries and `5` red-team probes.
 
 ---
 

@@ -64,6 +64,30 @@ public class AnalyticsController {
         return workerClient.fetchRagEval();
     }
 
+    @PostMapping("/sql-benchmarks/run")
+    public Map<String, Object> runSqlBenchmarks(
+            @RequestHeader(value = "X-FinOps-Role", defaultValue = "OPS_CHECKER") String role
+    ) {
+        accessControlService.requireCheckerAuthority(role, "live PostgreSQL SQL benchmark suite");
+        return workerClient.runSqlBenchmarks();
+    }
+
+    @PostMapping("/mlops-drift/run")
+    public Map<String, Object> runMlopsDrift(
+            @RequestHeader(value = "X-FinOps-Role", defaultValue = "OPS_CHECKER") String role
+    ) {
+        accessControlService.requireCheckerAuthority(role, "PyTorch autoencoder & drift gate retrain");
+        return workerClient.runMlopsDrift();
+    }
+
+    @PostMapping("/rag-eval/run")
+    public Map<String, Object> runRagEval(
+            @RequestHeader(value = "X-FinOps-Role", defaultValue = "OPS_CHECKER") String role
+    ) {
+        accessControlService.requireCheckerAuthority(role, "Policy RAG & red-team evaluation");
+        return workerClient.runRagEval();
+    }
+
     @PostMapping("/circuit-breaker/reset")
     public CircuitBreakerStatusDto resetCircuitBreaker(
             @RequestHeader(value = "X-FinOps-Role", defaultValue = "OPS_CHECKER") String role

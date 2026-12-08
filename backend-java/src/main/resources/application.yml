@@ -30,8 +30,9 @@ management:
 finops:
   rpa-worker:
     base-url: ${FINOPS_RPA_WORKER_URL:http://localhost:8103}
+    api-key: ${FINOPS_WORKER_API_KEY:}
     connect-timeout-ms: 3000
-    read-timeout-ms: 15000
+    read-timeout-ms: 25000
     max-retries: 3
     initial-backoff-ms: 250
     circuit-failure-threshold: 3

@@ -41,12 +41,30 @@ def test_readonly_sql_ast_guard() -> None:
         "DELETE FROM exception_cases",
         "SELECT 1; DROP TABLE ledger_entries",
         "SELECT pg_sleep(5)",
+        "SELECT $$dollar$$",
+        "SELECT * FROM rpa_batches FOR UPDATE",
+        "SELECT * FROM pg_stat_activity",
+        "WITH d AS (DELETE FROM rpa_batches) SELECT * FROM d",
     ]:
         try:
             validate_readonly_sql(bad)
             raise AssertionError(f"Expected rejection for {bad}")
         except ValueError:
             pass
+
+
+def test_worker_api_key_middleware(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.config import settings
+    from app.main import app
+
+    monkeypatch.setattr(settings, "worker_api_key", "secret-finops-key")
+    client = TestClient(app)
+    assert client.get("/health").status_code == 200
+    assert client.get("/rag/eval").status_code == 401
+    assert client.get("/rag/eval", headers={"X-Worker-Api-Key": "wrong"}).status_code == 401
+    assert client.get("/rag/eval", headers={"X-Worker-Api-Key": "secret-finops-key"}).status_code == 200
 
 
 def test_pytorch_autoencoder_and_drift_gate(tmp_path: Path) -> None:

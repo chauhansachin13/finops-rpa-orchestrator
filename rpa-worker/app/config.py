@@ -23,6 +23,10 @@ class WorkerSettings(BaseSettings):
     db_user: str = "sachinchauhan"
     db_password: str = ""
     db_sslmode: str = ""
+    worker_api_key: str = ""
+    anthropic_model: str = "claude-opus-4-1-20250805"
+    anthropic_thinking_budget: int = 2048
+    llm_provider: str = "auto"
     project_root: Path = ROOT_DIR
     policies_dir: Path = ROOT_DIR / "data" / "policies"
     artifacts_dir: Path = ROOT_DIR / "artifacts"

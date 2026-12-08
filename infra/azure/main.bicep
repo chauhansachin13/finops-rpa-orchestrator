@@ -17,9 +17,16 @@ param deployContainerApps bool = true
 @description('Deploy custom images from ACR once built; keep false for initial bootstrap')
 param useAcrImages bool = false
 
+@description('Immutable container image tag deployed to Azure Container Apps')
+param imageTag string = 'latest'
+
 @secure()
 @description('PostgreSQL administrator password')
 param postgresAdminPassword string
+
+@secure()
+@description('Shared X-Worker-Api-Key protecting internal/external worker endpoints')
+param workerApiKey string = ''
 
 @description('PostgreSQL administrator username')
 param postgresAdminUser string = 'finopsadmin'
@@ -183,6 +190,10 @@ resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployConta
           name: 'pg-password'
           value: postgresAdminPassword
         }
+        {
+          name: 'worker-api-key'
+          value: workerApiKey
+        }
       ]
       registries: [
         {
@@ -195,7 +206,7 @@ resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployConta
       containers: [
         {
           name: 'rpa-worker'
-          image: useAcrImages ? '${acr.properties.loginServer}/finops-rpa-worker:latest' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          image: useAcrImages ? '${acr.properties.loginServer}/finops-rpa-worker:${imageTag}' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
           resources: {
             cpu: json('1.0')
             memory: '2Gi'
@@ -207,6 +218,7 @@ resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployConta
             { name: 'FINOPS_DB_USER', value: postgresAdminUser }
             { name: 'FINOPS_DB_PASSWORD', secretRef: 'pg-password' }
             { name: 'FINOPS_DB_SSLMODE', value: 'require' }
+            { name: 'FINOPS_WORKER_API_KEY', secretRef: 'worker-api-key' }
           ]
         }
       ]
@@ -249,6 +261,10 @@ resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = if (deploy
           name: 'pg-password'
           value: postgresAdminPassword
         }
+        {
+          name: 'worker-api-key'
+          value: workerApiKey
+        }
       ]
       registries: [
         {
@@ -261,7 +277,7 @@ resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = if (deploy
       containers: [
         {
           name: 'java-api'
-          image: useAcrImages ? '${acr.properties.loginServer}/finops-java-api:latest' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          image: useAcrImages ? '${acr.properties.loginServer}/finops-java-api:${imageTag}' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
           resources: {
             cpu: json('0.5')
             memory: '1Gi'
@@ -272,6 +288,7 @@ resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = if (deploy
             { name: 'FINOPS_DB_USER', value: postgresAdminUser }
             { name: 'FINOPS_DB_PASSWORD', secretRef: 'pg-password' }
             { name: 'FINOPS_RPA_WORKER_URL', value: 'https://${namePrefix}-worker-${environmentName}.${containerAppsEnv.properties.defaultDomain}' }
+            { name: 'FINOPS_WORKER_API_KEY', secretRef: 'worker-api-key' }
             { name: 'FINOPS_CORS_ORIGINS', value: 'https://*.azurecontainerapps.io,http://localhost:5183,http://127.0.0.1:5183' }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
           ]
@@ -322,7 +339,7 @@ resource frontendApp 'Microsoft.App/containerApps@2024-03-01' = if (deployContai
       containers: [
         {
           name: 'workbench-ui'
-          image: useAcrImages ? '${acr.properties.loginServer}/finops-workbench-ui:latest' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          image: useAcrImages ? '${acr.properties.loginServer}/finops-workbench-ui:${imageTag}' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
           resources: {
             cpu: json('0.25')
             memory: '0.5Gi'

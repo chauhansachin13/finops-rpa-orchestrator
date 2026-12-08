@@ -2,8 +2,10 @@ package com.finops.rpa.controller;
 
 import com.finops.rpa.client.RpaWorkerClient.RpaWorkerUnavailableException;
 import com.finops.rpa.service.AccessControlService.ForbiddenRoleException;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -16,8 +18,15 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private final Optional<MeterRegistry> meterRegistry;
+
+    public GlobalExceptionHandler(Optional<MeterRegistry> meterRegistry) {
+        this.meterRegistry = meterRegistry;
+    }
+
     @ExceptionHandler(ForbiddenRoleException.class)
     public ResponseEntity<Map<String, Object>> handleForbidden(ForbiddenRoleException ex) {
+        meterRegistry.ifPresent(r -> r.counter("finops.security.maker_checker.denied").increment());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
                 "timestamp", Instant.now().toString(),
                 "error", "FORBIDDEN_MAKER_CHECKER",

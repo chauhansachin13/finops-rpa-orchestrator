@@ -223,5 +223,44 @@ class MakerCheckerAndAgentTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].recommendedAction").value("WRITE_OFF_FEE"));
+
+        mockMvc.perform(get("/api/v1/exceptions/" + caseId)
+                        .header("X-Correlation-ID", "corr-test-001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(caseId));
+    }
+
+    @Test
+    void sanitizesCsvFormulaInjectionStripsUtf8BomAndEnforcesLiveRunRbac() throws Exception {
+        String bomCsv = "\uFEFFfeed_ref,expected_ledger_ref,account_id,counterparty,rail,currency,amount\n"
+                + "=CMD('calc'),LDG-2026-0001,+ACC-1,=EVIL_CP,SWIFT_MT940,USD,500.00\n";
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "bom_formula.csv",
+                "text/csv",
+                bomCsv.getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/v1/batches/upload-csv")
+                        .file(file)
+                        .param("autoRunRpa", "false")
+                        .header("X-FinOps-Role", "OPS_ANALYST"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ingestedItems").value(1));
+
+        var uploadedItems = feedItemRepository.findAll();
+        assertThat(uploadedItems).anyMatch(f -> "'=CMD('calc')".equals(f.getFeedRef())
+                && "'+ACC-1".equals(f.getAccountId())
+                && "'=EVIL_CP".equals(f.getCounterparty()));
+
+        // Only OPS_CHECKER can trigger heavy live MLOps retrain / SQL benchmark runs
+        mockMvc.perform(post("/api/v1/analytics/mlops-drift/run")
+                        .header("X-FinOps-Role", "OPS_ANALYST"))
+                .andExpect(status().isForbidden());
+
+        when(workerClient.runMlopsDrift()).thenReturn(Map.of("retrained", true));
+        mockMvc.perform(post("/api/v1/analytics/mlops-drift/run")
+                        .header("X-FinOps-Role", "OPS_CHECKER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.retrained").value(true));
     }
 }

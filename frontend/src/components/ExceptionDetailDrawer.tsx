@@ -225,6 +225,15 @@ export function ExceptionDetailDrawer({
                   <span className="badge badge-indigo tabular-nums">
                     Faithfulness: {(Number(latestInv.faithfulnessScore) * 100).toFixed(1)}%
                   </span>
+                  {latestInv.anomalyScore !== null && latestInv.anomalyScore !== undefined && (
+                    <span
+                      className={`badge ${
+                        latestInv.anomalyTier === "SEVERE_ANOMALY" ? "badge-rose" : "badge-amber"
+                      } tabular-nums`}
+                    >
+                      PyTorch MSE: {latestInv.anomalyScore} ({latestInv.anomalyTier})
+                    </span>
+                  )}
                   <span className="badge badge-slate mono">{latestInv.llmMode}</span>
                 </div>
               </div>

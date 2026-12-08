@@ -35,6 +35,7 @@ export function AuditTrailViewer({
             <option value="RPA_BATCH">RPA_BATCH</option>
             <option value="RPA_BOT_RUN">RPA_BOT_RUN</option>
             <option value="EXCEPTION_CASE">EXCEPTION_CASE</option>
+            <option value="AGENT_INVESTIGATION">AGENT_INVESTIGATION</option>
             <option value="CIRCUIT_BREAKER">CIRCUIT_BREAKER</option>
             <option value="SLA_ESCALATOR">SLA_ESCALATOR</option>
           </select>

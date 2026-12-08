@@ -1,12 +1,14 @@
 {
-  "generated_at": "2026-12-08T17:36:17.863970+00:00",
+  "generated_at": "2026-12-08T22:45:01.774887+00:00",
   "pytorch_autoencoder": {
     "architecture": "Linear(13->24->6->24->13) + LayerNorm + SiLU",
     "epochs": 18,
-    "train_ms": 54.85,
+    "train_ms": 37.72,
     "final_train_mse": 0.72971,
     "roc_auc": 0.9997,
-    "pr_auc": 0.9998
+    "pr_auc": 0.9998,
+    "p95_mse_threshold": 0.902092,
+    "p99_mse_threshold": 1.228557
   },
   "drift_monitor": {
     "psi_threshold": 0.2,

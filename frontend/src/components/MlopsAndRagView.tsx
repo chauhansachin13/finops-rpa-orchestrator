@@ -1,12 +1,17 @@
-import { Activity, BookOpenCheck, BrainCircuit, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { Activity, BookOpenCheck, BrainCircuit, RefreshCw, ShieldCheck } from "lucide-react";
 import type { MlopsDriftReport, RagEvalReport } from "../types/finops";
 
 interface Props {
   mlops: MlopsDriftReport | null;
   ragEval: RagEvalReport | null;
+  onRunMlops?: () => Promise<void>;
+  onRunRagEval?: () => Promise<void>;
 }
 
-export function MlopsAndRagView({ mlops, ragEval }: Props) {
+export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Props) {
+  const [busyMlops, setBusyMlops] = useState(false);
+  const [busyRag, setBusyRag] = useState(false);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.2rem" }}>
       <div className="diff-grid">
@@ -15,15 +20,35 @@ export function MlopsAndRagView({ mlops, ragEval }: Props) {
             <h2 className="panel-title" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
               <BrainCircuit size={18} color="#38bdf8" /> PyTorch Recon Autoencoder &amp; Gate
             </h2>
-            {mlops && (
-              <span
-                className={`badge ${
-                  mlops.champion_challenger_gate.promoted ? "badge-emerald" : "badge-amber"
-                }`}
-              >
-                {mlops.champion_challenger_gate.promoted ? "CHALLENGER PROMOTED" : "CHAMPION RETAINED"}
-              </span>
-            )}
+            <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+              {mlops && (
+                <span
+                  className={`badge ${
+                    mlops.champion_challenger_gate.promoted ? "badge-emerald" : "badge-amber"
+                  }`}
+                >
+                  {mlops.champion_challenger_gate.promoted ? "CHALLENGER PROMOTED" : "CHAMPION RETAINED"}
+                </span>
+              )}
+              {onRunMlops && (
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ padding: "0.3rem 0.6rem", fontSize: "0.74rem" }}
+                  disabled={busyMlops}
+                  onClick={async () => {
+                    setBusyMlops(true);
+                    try {
+                      await onRunMlops();
+                    } finally {
+                      setBusyMlops(false);
+                    }
+                  }}
+                >
+                  <RefreshCw size={12} /> {busyMlops ? "Retraining..." : "Re-run Retrain Gate"}
+                </button>
+              )}
+            </div>
           </div>
           {mlops ? (
             <div>
@@ -68,11 +93,31 @@ export function MlopsAndRagView({ mlops, ragEval }: Props) {
             <h2 className="panel-title" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
               <BookOpenCheck size={18} color="#34d399" /> Policy RAG &amp; Guardrails Eval
             </h2>
-            {ragEval && (
-              <span className="badge badge-emerald tabular-nums">
-                Red-Team Blocked: {(ragEval.adversarial_block_rate * 100).toFixed(0)}%
-              </span>
-            )}
+            <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+              {ragEval && (
+                <span className="badge badge-emerald tabular-nums">
+                  Red-Team Blocked: {(ragEval.adversarial_block_rate * 100).toFixed(0)}%
+                </span>
+              )}
+              {onRunRagEval && (
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ padding: "0.3rem 0.6rem", fontSize: "0.74rem" }}
+                  disabled={busyRag}
+                  onClick={async () => {
+                    setBusyRag(true);
+                    try {
+                      await onRunRagEval();
+                    } finally {
+                      setBusyRag(false);
+                    }
+                  }}
+                >
+                  <RefreshCw size={12} /> {busyRag ? "Evaluating..." : "Re-run RAG Eval"}
+                </button>
+              )}
+            </div>
           </div>
           {ragEval ? (
             <div>

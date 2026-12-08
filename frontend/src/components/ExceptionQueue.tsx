@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { Eye, RotateCcw } from "lucide-react";
 import type { ExceptionCaseView } from "../types/finops";
 
@@ -38,6 +39,25 @@ export function ExceptionQueue({
   onSelectException,
   onReplayException,
 }: Props) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const visibleExceptions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return exceptions;
+    return exceptions.filter((exc) => {
+      const hay = [
+        exc.caseCode,
+        exc.batchCode,
+        exc.predictedCategory,
+        exc.feedItem?.counterparty ?? "",
+        exc.feedItem?.rail ?? "",
+        exc.feedItem?.feedRef ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [exceptions, searchQuery]);
+
   return (
     <div className="panel">
       <div className="panel-header">
@@ -49,6 +69,15 @@ export function ExceptionQueue({
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          <input
+            type="search"
+            className="input"
+            placeholder="Search case, counterparty, rail..."
+            aria-label="Search exceptions"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{ minWidth: 210 }}
+          />
           <select className="select" value={filterMode} onChange={(e) => onChangeMode(e.target.value)} aria-label="Filter resolution mode">
             <option value="">All Modes</option>
             <option value="HITL_REQUIRED">HITL_REQUIRED</option>
@@ -91,14 +120,14 @@ export function ExceptionQueue({
             </tr>
           </thead>
           <tbody>
-            {exceptions.length === 0 ? (
+            {visibleExceptions.length === 0 ? (
               <tr>
                 <td colSpan={9} style={{ textAlign: "center", color: "#94a3b8", padding: "2rem" }}>
                   No exception cases match the current filters.
                 </td>
               </tr>
             ) : (
-              exceptions.map((exc) => (
+              visibleExceptions.map((exc) => (
                 <tr key={exc.id}>
                   <td>
                     <div className="mono" style={{ fontWeight: 700, color: "#7dd3fc" }}>{exc.caseCode}</div>

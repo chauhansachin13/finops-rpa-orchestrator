@@ -145,8 +145,28 @@ public final class WorkerDtos {
             @JsonProperty("evidence_snippets") List<Map<String, String>> evidenceSnippets,
             @JsonProperty("agent_trace") List<Map<String, Object>> agentTrace,
             @JsonProperty("guardrail_checks") List<Map<String, Object>> guardrailChecks,
-            @JsonProperty("llm_mode") String llmMode
-    ) {}
+            @JsonProperty("llm_mode") String llmMode,
+            @JsonProperty("anomaly_score") Double anomalyScore,
+            @JsonProperty("anomaly_tier") String anomalyTier,
+            @JsonProperty("thinking_used") Boolean thinkingUsed
+    ) {
+        public WorkerInvestigateResponse(
+                String caseCode,
+                boolean blockedByGuardrail,
+                String rootCauseSummary,
+                String recommendedAction,
+                boolean requiresCheckerApproval,
+                double faithfulnessScore,
+                List<String> citedPolicies,
+                List<Map<String, String>> evidenceSnippets,
+                List<Map<String, Object>> agentTrace,
+                List<Map<String, Object>> guardrailChecks,
+                String llmMode
+        ) {
+            this(caseCode, blockedByGuardrail, rootCauseSummary, recommendedAction, requiresCheckerApproval,
+                    faithfulnessScore, citedPolicies, evidenceSnippets, agentTrace, guardrailChecks, llmMode, null, null, false);
+        }
+    }
 
     public record WorkerSqlExplainRequest(
             @JsonProperty("sql") String sql

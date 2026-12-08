@@ -172,6 +172,9 @@ export interface AgentInvestigationView {
   llmMode: string;
   requestedBy: string;
   createdAt: string;
+  anomalyScore: number | null;
+  anomalyTier: string | null;
+  thinkingUsed: boolean;
 }
 
 export interface CsvUploadResponse {

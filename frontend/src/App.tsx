@@ -425,9 +425,45 @@ export function App() {
           </div>
         )}
 
-        {activeTab === "sql" && <SqlTuningLab benchmarks={sqlBenchmarks} />}
+        {activeTab === "sql" && (
+          <SqlTuningLab
+            benchmarks={sqlBenchmarks}
+            onRunBenchmarks={async () => {
+              try {
+                const updated = await apiClient.runSqlBenchmarks();
+                setSqlBenchmarks(updated);
+                setBanner({ type: "info", text: `Live 120k PostgreSQL benchmark completed (${updated.queries.length} workloads).` });
+              } catch (err) {
+                setBanner({ type: "error", text: err instanceof Error ? err.message : "SQL benchmark failed" });
+              }
+            }}
+          />
+        )}
 
-        {activeTab === "mlops" && <MlopsAndRagView mlops={mlopsDrift} ragEval={ragEval} />}
+        {activeTab === "mlops" && (
+          <MlopsAndRagView
+            mlops={mlopsDrift}
+            ragEval={ragEval}
+            onRunMlops={async () => {
+              try {
+                const updated = await apiClient.runMlopsDrift();
+                setMlopsDrift(updated);
+                setBanner({ type: "info", text: `PyTorch Autoencoder & Drift Gate re-evaluated (ROC-AUC=${updated.pytorch_autoencoder.roc_auc}).` });
+              } catch (err) {
+                setBanner({ type: "error", text: err instanceof Error ? err.message : "MLOps retrain failed" });
+              }
+            }}
+            onRunRagEval={async () => {
+              try {
+                const updated = await apiClient.runRagEval();
+                setRagEval(updated);
+                setBanner({ type: "info", text: `Policy RAG evaluated: Recall@3=${(updated.recall_at_3 * 100).toFixed(0)}%.` });
+              } catch (err) {
+                setBanner({ type: "error", text: err instanceof Error ? err.message : "RAG eval failed" });
+              }
+            }}
+          />
+        )}
 
         {activeTab === "audit" && (
           <AuditTrailViewer

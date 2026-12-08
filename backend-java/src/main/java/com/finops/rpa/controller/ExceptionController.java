@@ -41,6 +41,11 @@ public class ExceptionController {
         return triageService.listExceptions(resolutionMode, category, severity);
     }
 
+    @GetMapping("/{id}")
+    public ExceptionCaseView getException(@PathVariable Long id) {
+        return triageService.getException(id);
+    }
+
     @PostMapping("/{id}/resolve")
     public ExceptionCaseView resolveException(
             @PathVariable Long id,

@@ -16,7 +16,8 @@ public record AppProperties(
             int maxRetries,
             long initialBackoffMs,
             int circuitFailureThreshold,
-            long circuitOpenCooldownMs
+            long circuitOpenCooldownMs,
+            String apiKey
     ) {}
 
     public record SlaProperties(

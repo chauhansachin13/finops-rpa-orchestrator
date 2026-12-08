@@ -1,6 +1,13 @@
 import { useRef, useState } from "react";
-import { CheckCircle2, FileUp, Play, RotateCcw, UploadCloud, XCircle } from "lucide-react";
+import { CheckCircle2, Download, FileUp, Play, RotateCcw, UploadCloud, XCircle } from "lucide-react";
 import type { PipelineStep, RpaBatch } from "../types/finops";
+
+const SAMPLE_CSV_TEMPLATE = [
+  "feed_ref,expected_ledger_ref,account_id,counterparty,rail,currency,amount,fx_rate_to_usd",
+  "FEED-CSV-101,LDG-2026-0001,CUST-US-EQ-101,State Street Bank & Trust,SWIFT_MT940,USD,1250000.00,1.0",
+  "FEED-CSV-102,LDG-2026-0002,CUST-EU-FI-204,Euroclear Bank SA/NV,SEPA_ISO20022,EUR,845000.12,1.085",
+  "FEED-CSV-103,LDG-NONE-999,CUST-EU-FI-204,Euroclear Bank SA/NV,SWIFT_MT940,USD,150000.00,1.0",
+].join("\n");
 
 interface Props {
   batches: RpaBatch[];
@@ -129,6 +136,22 @@ export function RpaConsole({
             >
               <FileUp size={15} />
               Upload CSV Statement
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                const blob = new Blob([SAMPLE_CSV_TEMPLATE], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "custody_statement_template.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              <Download size={15} />
+              Sample CSV
             </button>
           </div>
         </div>
