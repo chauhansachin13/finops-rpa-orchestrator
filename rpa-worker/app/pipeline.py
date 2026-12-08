@@ -4,6 +4,7 @@ import time
 from collections import Counter
 
 from app.config import settings
+from app.dq_governance import mask_pii_text, validate_feed_dq_contract
 from app.ml_classifier import (
     ExceptionTriageModel,
     compute_usd_equivalent,
@@ -140,20 +141,21 @@ def execute_rpa_pipeline(
         )
     )
 
-    # 2. SCHEMA_VALIDATE
+    # 2. SCHEMA_VALIDATE (Declarative DQ Contract + PII Governance Masking)
     t1 = time.perf_counter()
     validity_flags: list[bool] = []
     invalid_count = 0
+    pii_masked_total = 0
+    sanitized_items: list[FeedItemInput] = []
     for item in enriched_items:
-        valid = bool(
-            item.feed_ref.strip()
-            and item.account_id.strip()
-            and len(item.currency.strip()) == 3
-            and item.amount > 0
-        )
+        valid, _violations = validate_feed_dq_contract(item)
+        masked_cp, cp_counts = mask_pii_text(item.counterparty)
+        pii_masked_total += sum(cp_counts.values())
+        sanitized_items.append(item.model_copy(update={"counterparty": masked_cp}))
         validity_flags.append(valid)
         if not valid:
             invalid_count += 1
+    enriched_items = sanitized_items
     steps.append(
         PipelineStepResult(
             step="SCHEMA_VALIDATE",
@@ -161,7 +163,7 @@ def execute_rpa_pipeline(
             duration_ms=max(1, int((time.perf_counter() - t1) * 1000)),
             records_in=total_count,
             records_out=total_count - invalid_count,
-            notes=f"Schema validated ({total_count - invalid_count} valid, {invalid_count} invalid)",
+            notes=f"DQ validated ({total_count - invalid_count} valid, {invalid_count} quarantined, {pii_masked_total} PII masked)",
         )
     )
 

@@ -1,6 +1,10 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+filterwarnings = [
+    "ignore::RuntimeWarning:sklearn.*",
+    "ignore::RuntimeWarning:scipy.*",
+]
 
 [tool.ruff]
 target-version = "py311"

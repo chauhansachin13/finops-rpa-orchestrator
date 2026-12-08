@@ -34,3 +34,4 @@ frontend/.vite/
 # Runtime Logs
 *.log
 artifacts/models/*.joblib
+artifacts/models/*.pt

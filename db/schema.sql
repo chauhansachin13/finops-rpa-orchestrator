@@ -1,5 +1,5 @@
--- FinOps RPA Orchestrator - PostgreSQL 16 Schema
--- Institutional 3-Way Reconciliation, RPA Execution & Exception Triage
+-- FinOps RPA Orchestrator v2.0 - PostgreSQL 16 Schema
+-- Institutional 3-Way Reconciliation, RPA Execution, Agentic RAG Investigations & SQL Performance
 
 CREATE TABLE IF NOT EXISTS ledger_entries (
     id BIGSERIAL PRIMARY KEY,
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
 CREATE INDEX IF NOT EXISTS idx_ledger_account_date ON ledger_entries (account_id, value_date DESC);
 CREATE INDEX IF NOT EXISTS idx_ledger_status ON ledger_entries (settlement_status);
 CREATE INDEX IF NOT EXISTS idx_ledger_counterparty ON ledger_entries (counterparty);
+CREATE INDEX IF NOT EXISTS idx_ledger_ref_cov ON ledger_entries (ledger_ref) INCLUDE (account_id, counterparty, currency, amount, usd_equivalent, value_date, settlement_status);
 
 CREATE TABLE IF NOT EXISTS rpa_batches (
     id BIGSERIAL PRIMARY KEY,
@@ -62,6 +63,8 @@ CREATE TABLE IF NOT EXISTS external_feed_items (
 CREATE INDEX IF NOT EXISTS idx_feed_batch_id ON external_feed_items (batch_id);
 CREATE INDEX IF NOT EXISTS idx_feed_expected_ref ON external_feed_items (expected_ledger_ref);
 CREATE INDEX IF NOT EXISTS idx_feed_status ON external_feed_items (processing_status);
+CREATE INDEX IF NOT EXISTS idx_feed_batch_status ON external_feed_items (batch_id, processing_status);
+CREATE INDEX IF NOT EXISTS idx_feed_ts_brin ON external_feed_items USING BRIN (feed_timestamp);
 
 CREATE TABLE IF NOT EXISTS rpa_bot_runs (
     id BIGSERIAL PRIMARY KEY,
@@ -110,6 +113,26 @@ CREATE TABLE IF NOT EXISTS exception_cases (
 CREATE INDEX IF NOT EXISTS idx_exc_batch ON exception_cases (batch_id);
 CREATE INDEX IF NOT EXISTS idx_exc_mode_sla ON exception_cases (resolution_mode, sla_deadline);
 CREATE INDEX IF NOT EXISTS idx_exc_category ON exception_cases (predicted_category);
+CREATE INDEX IF NOT EXISTS idx_exc_open_partial ON exception_cases (sla_deadline ASC, amount_delta_usd DESC)
+    WHERE resolution_mode IN ('HITL_REQUIRED', 'DEAD_LETTER');
+
+CREATE TABLE IF NOT EXISTS agent_investigations (
+    id BIGSERIAL PRIMARY KEY,
+    exception_case_id BIGINT NOT NULL REFERENCES exception_cases(id) ON DELETE CASCADE,
+    case_code VARCHAR(64) NOT NULL,
+    root_cause_summary TEXT NOT NULL,
+    recommended_action VARCHAR(48) NOT NULL,
+    requires_checker_approval BOOLEAN NOT NULL DEFAULT FALSE,
+    faithfulness_score NUMERIC(5, 4) NOT NULL DEFAULT 1.0000,
+    cited_policies TEXT NOT NULL,
+    agent_trace_json TEXT NOT NULL,
+    guardrail_checks_json TEXT NOT NULL,
+    llm_mode VARCHAR(40) NOT NULL DEFAULT 'offline-deterministic',
+    requested_by VARCHAR(64) NOT NULL DEFAULT 'ops-workbench',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_inv_case ON agent_investigations (exception_case_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS audit_trail (
     id BIGSERIAL PRIMARY KEY,
@@ -142,7 +165,6 @@ CREATE TRIGGER trg_audit_trail_immutable
     EXECUTE FUNCTION prevent_audit_trail_mutation();
 
 -- Analytical View 1: Straight-Through Processing (STP%) and Operational ROI KPIs
--- Assumes 6.5 minutes (0.108333 hours) of manual custody ops analyst effort per auto-reconciled item
 CREATE OR REPLACE VIEW v_stp_kpis AS
 SELECT
     COUNT(DISTINCT b.id) AS total_batches,
@@ -206,3 +228,17 @@ JOIN external_feed_items f ON f.id = e.external_feed_item_id
 LEFT JOIN ledger_entries l ON l.id = e.ledger_entry_id
 WHERE e.resolution_mode IN ('HITL_REQUIRED', 'DEAD_LETTER')
 ORDER BY e.sla_deadline ASC, e.amount_delta_usd DESC;
+
+-- Analytical View 3: Live Historical Counterparty Break Rates for ML Feature Engineering
+CREATE OR REPLACE VIEW v_counterparty_break_stats AS
+SELECT
+    f.counterparty,
+    COUNT(*) AS total_feed_items,
+    SUM(CASE WHEN f.processing_status IN ('EXCEPTION_OPEN', 'DEAD_LETTER', 'RESOLVED') THEN 1 ELSE 0 END) AS break_count,
+    ROUND(
+        SUM(CASE WHEN f.processing_status IN ('EXCEPTION_OPEN', 'DEAD_LETTER', 'RESOLVED') THEN 1 ELSE 0 END)::NUMERIC
+        / GREATEST(COUNT(*), 1)::NUMERIC,
+        4
+    ) AS historical_break_rate
+FROM external_feed_items f
+GROUP BY f.counterparty;

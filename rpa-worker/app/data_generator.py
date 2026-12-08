@@ -188,11 +188,10 @@ def simulate_messy_feed_batch(
                 )
             )
         elif prof == "FX_ROUNDING":
-            curr = base.currency if base.currency != "USD" else "EUR"
-            rate = FX_SPOT_FALLBACK[curr]
-            base_in_curr = round(base.usd_equivalent / rate, 2)
-            jitter = round(base_in_curr * float(rng.uniform(0.00005, 0.00025)), 2)
-            adj_ledger = base.model_copy(update={"currency": curr, "amount": base_in_curr})
+            # Keep ledger currency intact when seeded from DB; apply realistic spot-rate jitter (~0.5 - 2.5 bps)
+            curr = base.currency
+            rate = FX_SPOT_FALLBACK.get(curr, 1.0)
+            jitter = round(base.amount * float(rng.uniform(0.00005, 0.00025)), 2)
             items.append(
                 FeedItemInput(
                     feed_ref=feed_ref,
@@ -201,10 +200,10 @@ def simulate_messy_feed_batch(
                     counterparty=base.counterparty,
                     rail=base.rail,
                     currency=curr,
-                    amount=round(base_in_curr + jitter, 2),
+                    amount=round(base.amount + jitter, 2),
                     fx_rate_to_usd=rate,
                     feed_timestamp=base.value_date + timedelta(hours=2),
-                    ledger_match=adj_ledger,
+                    ledger_match=base,
                     seen_duplicate_count=1,
                     counterparty_hist_break_rate=0.03,
                 )

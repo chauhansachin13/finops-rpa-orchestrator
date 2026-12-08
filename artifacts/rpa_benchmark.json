@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-11-27T19:44:39.733535+00:00",
+  "generated_at": "2026-12-08T17:36:12.733362+00:00",
   "dataset_size": 20000,
-  "training_duration_ms": 1595.12,
+  "training_duration_ms": 2201.08,
   "ml_evaluation": {
     "model_type": "CalibratedClassifierCV(HistGradientBoostingClassifier)",
     "train_samples": 16000,
     "test_samples": 4000,
-    "accuracy": 0.989,
-    "macro_f1": 0.9819,
-    "mean_predicted_confidence": 0.9881,
+    "accuracy": 0.9892,
+    "macro_f1": 0.9823,
+    "mean_predicted_confidence": 0.9882,
     "per_class_metrics": {
       "CRITICAL_BREAK": {
         "precision": 1.0,
@@ -29,15 +29,15 @@
         "support": 2152
       },
       "FEE_VARIANCE": {
-        "precision": 0.9757,
+        "precision": 0.9791,
         "recall": 0.8892,
-        "f1": 0.9305,
+        "f1": 0.932,
         "support": 316
       },
       "FX_ROUNDING": {
-        "precision": 0.9397,
-        "recall": 0.9859,
-        "f1": 0.9623,
+        "precision": 0.9398,
+        "recall": 0.9877,
+        "f1": 0.9632,
         "support": 569
       },
       "TIMING_LAG": {
@@ -50,8 +50,8 @@
   },
   "rpa_pipeline_benchmark": {
     "batch_size": 2000,
-    "processing_duration_ms": 55,
-    "throughput_items_per_sec": 36363.6,
+    "processing_duration_ms": 105,
+    "throughput_items_per_sec": 19047.6,
     "auto_matched_count": 1108,
     "auto_resolved_count": 179,
     "hitl_required_count": 674,
@@ -70,10 +70,10 @@
       {
         "step": "SCHEMA_VALIDATE",
         "status": "COMPLETED",
-        "duration_ms": 1,
+        "duration_ms": 5,
         "records_in": 2000,
         "records_out": 2000,
-        "notes": "Schema validated (2000 valid, 0 invalid)"
+        "notes": "DQ validated (2000 valid, 0 quarantined, 0 PII masked)"
       },
       {
         "step": "FX_NORMALIZE",
@@ -94,7 +94,7 @@
       {
         "step": "ML_EXCEPTION_CLASSIFY",
         "status": "COMPLETED",
-        "duration_ms": 39,
+        "duration_ms": 42,
         "records_in": 2000,
         "records_out": 2000,
         "notes": "Evaluated calibrated HistGradientBoostingClassifier probabilities across 6 break categories"
@@ -102,7 +102,7 @@
       {
         "step": "AUTO_SETTLE_OR_ESCALATE",
         "status": "COMPLETED_WITH_WARNINGS",
-        "duration_ms": 6,
+        "duration_ms": 48,
         "records_in": 2000,
         "records_out": 2000,
         "notes": "Auto-settled=1108, ML auto-reconciled=179, HITL=674, DLQ=39"

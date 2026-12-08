@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Headless deterministic RPA Automation Bot Runner CLI.
-
-Simulates multi-system ingestion -> 6-stage reconciliation -> Postgres ledger/exception posting -> audit logging.
-"""
+"""Headless deterministic RPA Automation Bot & Full MLOps/RAG/SQL Benchmark CLI."""
 from __future__ import annotations
 
 import argparse
@@ -16,8 +13,11 @@ from app.benchmark import run_training_and_benchmark
 from app.config import settings
 from app.data_generator import simulate_messy_feed_batch
 from app.ml_classifier import ExceptionTriageModel
+from app.mlops_drift import run_mlops_and_drift_pipeline
 from app.pipeline import execute_rpa_pipeline
+from app.rag.evaluator import evaluate_policy_rag
 from app.schemas import LedgerContext, ProcessBatchRequest
+from app.sql_profiler import run_postgres_sql_benchmarks
 
 
 def _load_or_train_model() -> ExceptionTriageModel:
@@ -209,27 +209,41 @@ def run_bot_against_postgres(count: int = 15, seed: int = 2026) -> dict[str, obj
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="FinOps RPA Automation Bot Runner CLI")
+    parser = argparse.ArgumentParser(description="FinOps RPA Automation Bot, MLOps & SQL Benchmark CLI")
     parser.add_argument(
         "--mode",
-        choices=["benchmark", "run-bot"],
-        default="benchmark",
-        help="benchmark: train ML model & generate artifacts/rpa_benchmark.json; run-bot: execute live bot pass against Postgres",
+        choices=["benchmark", "run-bot", "full-eval"],
+        default="full-eval",
     )
     parser.add_argument("--dataset-size", type=int, default=20000)
     parser.add_argument("--batch-size", type=int, default=2000)
     parser.add_argument("--bot-items", type=int, default=16)
+    parser.add_argument("--sql-rows", type=int, default=120000)
     args = parser.parse_args()
 
     if args.mode == "benchmark":
-        result = run_training_and_benchmark(
-            n_dataset_pairs=args.dataset_size,
-            n_pipeline_pairs=args.batch_size,
-        )
+        result = run_training_and_benchmark(n_dataset_pairs=args.dataset_size, n_pipeline_pairs=args.batch_size)
         print(json.dumps(result, indent=2))
     elif args.mode == "run-bot":
         result = run_bot_against_postgres(count=args.bot_items)
         print(json.dumps(result, indent=2))
+    else:
+        rpa_res = run_training_and_benchmark(n_dataset_pairs=args.dataset_size, n_pipeline_pairs=args.batch_size)
+        mlops_res = run_mlops_and_drift_pipeline(settings.artifacts_dir, dataset_size=args.dataset_size)
+        rag_res = evaluate_policy_rag(settings.policies_dir, settings.rag_eval_path)
+        sql_res = run_postgres_sql_benchmarks(settings.postgres_dsn, settings.sql_benchmark_path, row_count=args.sql_rows)
+        print(
+            json.dumps(
+                {
+                    "rpa_ml": rpa_res["ml_evaluation"],
+                    "rpa_pipeline": rpa_res["rpa_pipeline_benchmark"],
+                    "mlops_drift": mlops_res,
+                    "rag_eval": rag_res,
+                    "sql_benchmarks": sql_res,
+                },
+                indent=2,
+            )
+        )
 
 
 if __name__ == "__main__":

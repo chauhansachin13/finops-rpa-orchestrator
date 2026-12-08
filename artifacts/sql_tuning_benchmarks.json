@@ -1,0 +1,69 @@
+{
+  "generated_at": "2026-12-08T17:36:18.817780+00:00",
+  "benchmark_rows": 120000,
+  "brin_vs_btree_savings_pct": 99.1,
+  "btree_ts_size_kb": 2656.0,
+  "brin_ts_size_kb": 24.0,
+  "queries": [
+    {
+      "query_id": "Q1",
+      "title": "Batch + Status Triage",
+      "strategy": "Composite B-Tree",
+      "index_name": "idx_bench_batch_status",
+      "index_size_kb": 904.0,
+      "before_ms": 3.028,
+      "after_ms": 0.004,
+      "speedup_x": 757.0,
+      "before_plan": "Seq Scan",
+      "after_plan": "Bitmap Heap Scan",
+      "before_buffers": 1549,
+      "after_buffers": 2,
+      "heap_fetches": 0
+    },
+    {
+      "query_id": "Q2",
+      "title": "Account Settlement Lookup",
+      "strategy": "Covering INCLUDE Index Only Scan",
+      "index_name": "idx_bench_acct_cov",
+      "index_size_kb": 6944.0,
+      "before_ms": 0.811,
+      "after_ms": 0.013,
+      "speedup_x": 62.38,
+      "before_plan": "Seq Scan",
+      "after_plan": "Index Only Scan",
+      "before_buffers": 317,
+      "after_buffers": 4,
+      "heap_fetches": 0
+    },
+    {
+      "query_id": "Q3",
+      "title": "Dead-Letter Priority Queue",
+      "strategy": "Partial Index (2% rows)",
+      "index_name": "idx_bench_dlq_partial",
+      "index_size_kb": 80.0,
+      "before_ms": 3.754,
+      "after_ms": 0.007,
+      "speedup_x": 536.29,
+      "before_plan": "Seq Scan",
+      "after_plan": "Index Scan",
+      "before_buffers": 1549,
+      "after_buffers": 27,
+      "heap_fetches": 0
+    },
+    {
+      "query_id": "Q4",
+      "title": "Chronological Range Aggregation",
+      "strategy": "BRIN vs Full B-Tree",
+      "index_name": "idx_bench_ts_brin",
+      "index_size_kb": 24.0,
+      "before_ms": 5.752,
+      "after_ms": 0.832,
+      "speedup_x": 6.91,
+      "before_plan": "Seq Scan",
+      "after_plan": "Index Scan",
+      "before_buffers": 1549,
+      "after_buffers": 117,
+      "heap_fetches": 0
+    }
+  ]
+}

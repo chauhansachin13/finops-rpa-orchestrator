@@ -1,0 +1,82 @@
+{
+  "generated_at": "2026-12-08T17:36:17.863970+00:00",
+  "pytorch_autoencoder": {
+    "architecture": "Linear(13->24->6->24->13) + LayerNorm + SiLU",
+    "epochs": 18,
+    "train_ms": 54.85,
+    "final_train_mse": 0.72971,
+    "roc_auc": 0.9997,
+    "pr_auc": 0.9998
+  },
+  "drift_monitor": {
+    "psi_threshold": 0.2,
+    "max_psi": 7.2372,
+    "features_drifted": 3,
+    "retrain_triggered": true,
+    "top_features": [
+      {
+        "feature": "counterparty_hist_break_rate",
+        "psi": 7.2372,
+        "ks_stat": 0.8706,
+        "ks_p_value": 0.0,
+        "drift_alert": true
+      },
+      {
+        "feature": "bps_variance",
+        "psi": 5.0462,
+        "ks_stat": 0.6695,
+        "ks_p_value": 0.0,
+        "drift_alert": true
+      },
+      {
+        "feature": "date_lag_hours",
+        "psi": 4.8331,
+        "ks_stat": 0.6627,
+        "ks_p_value": 0.0,
+        "drift_alert": true
+      },
+      {
+        "feature": "abs_amount_delta_usd",
+        "psi": 0.0325,
+        "ks_stat": 0.044,
+        "ks_p_value": 4.803e-06,
+        "drift_alert": false
+      },
+      {
+        "feature": "amount_delta_pct",
+        "psi": 0.0037,
+        "ks_stat": 0.019,
+        "ks_p_value": 0.1779,
+        "drift_alert": false
+      },
+      {
+        "feature": "signed_date_lag_hours",
+        "psi": 0.0037,
+        "ks_stat": 0.0146,
+        "ks_p_value": 0.4762,
+        "drift_alert": false
+      },
+      {
+        "feature": "fuzzy_levenshtein",
+        "psi": 0.0007,
+        "ks_stat": 0.0097,
+        "ks_p_value": 0.9093,
+        "drift_alert": false
+      },
+      {
+        "feature": "rail_code",
+        "psi": 0.0007,
+        "ks_stat": 0.0108,
+        "ks_p_value": 0.8276,
+        "drift_alert": false
+      }
+    ]
+  },
+  "champion_challenger_gate": {
+    "champion_baseline_accuracy": 0.9892,
+    "champion_drifted_accuracy": 0.945,
+    "challenger_drifted_accuracy": 0.9906,
+    "accuracy_delta": 0.0456,
+    "promoted": true
+  }
+}

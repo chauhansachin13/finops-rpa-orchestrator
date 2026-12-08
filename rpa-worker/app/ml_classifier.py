@@ -11,6 +11,8 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import accuracy_score, classification_report, f1_score
 from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 from app.schemas import FeedItemInput
 
@@ -167,13 +169,16 @@ class ExceptionTriageModel:
             X, y, test_size=0.20, random_state=random_state, stratify=y
         )
 
-        base_estimator = HistGradientBoostingClassifier(
-            max_iter=140,
-            learning_rate=0.08,
-            max_depth=6,
-            min_samples_leaf=20,
-            l2_regularization=0.1,
-            random_state=random_state,
+        base_estimator = make_pipeline(
+            StandardScaler(),
+            HistGradientBoostingClassifier(
+                max_iter=140,
+                learning_rate=0.08,
+                max_depth=6,
+                min_samples_leaf=20,
+                l2_regularization=0.1,
+                random_state=random_state,
+            ),
         )
         calibrated = CalibratedClassifierCV(
             estimator=base_estimator,
