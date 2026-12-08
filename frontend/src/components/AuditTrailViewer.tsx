@@ -19,8 +19,8 @@ export function AuditTrailViewer({
       <div className="panel-header">
         <div>
           <h2 className="panel-title">Immutable Compliance Audit Trail</h2>
-          <p style={{ margin: "0.2rem 0 0", fontSize: "0.82rem", color: "#94a3b8" }}>
-            Append-only PostgreSQL trigger-protected audit ledger recording every RPA step, circuit breaker trip, SLA escalation, and HITL decision.
+          <p className="panel-subtitle">
+            Permanent, tamper-proof log of every payment upload, AI investigation, deadline alert, and operator approval (protected by a PostgreSQL trigger blocking edits and deletes).
           </p>
         </div>
 
@@ -32,12 +32,12 @@ export function AuditTrailViewer({
             aria-label="Filter audit entity type"
           >
             <option value="">All Entities</option>
-            <option value="RPA_BATCH">RPA_BATCH</option>
-            <option value="RPA_BOT_RUN">RPA_BOT_RUN</option>
-            <option value="EXCEPTION_CASE">EXCEPTION_CASE</option>
-            <option value="AGENT_INVESTIGATION">AGENT_INVESTIGATION</option>
-            <option value="CIRCUIT_BREAKER">CIRCUIT_BREAKER</option>
-            <option value="SLA_ESCALATOR">SLA_ESCALATOR</option>
+            <option value="RPA_BATCH">RPA_BATCH (Uploads)</option>
+            <option value="RPA_BOT_RUN">RPA_BOT_RUN (Bot Runs)</option>
+            <option value="EXCEPTION_CASE">EXCEPTION_CASE (Approvals)</option>
+            <option value="AGENT_INVESTIGATION">AGENT_INVESTIGATION (AI Checks)</option>
+            <option value="CIRCUIT_BREAKER">CIRCUIT_BREAKER (Failover)</option>
+            <option value="SLA_ESCALATOR">SLA_ESCALATOR (Deadlines)</option>
           </select>
           <button type="button" className="btn btn-amber" onClick={() => void onTriggerSlaScan()}>
             <ShieldCheck size={15} /> Run SLA Breach Scan
@@ -65,13 +65,13 @@ export function AuditTrailViewer({
                   {new Date(evt.createdAt).toLocaleString()}
                 </td>
                 <td><span className="badge badge-cyan">{evt.entityType}</span></td>
-                <td className="mono" style={{ color: "#7dd3fc" }}>{evt.entityId}</td>
+                <td className="mono" style={{ color: "var(--ss-cobalt)", fontWeight: 600 }}>{evt.entityId}</td>
                 <td className="mono" style={{ fontWeight: 600 }}>{evt.action}</td>
                 <td className="mono" style={{ fontSize: "0.78rem" }}>{evt.actor}</td>
                 <td className="mono" style={{ fontSize: "0.75rem" }}>
                   {evt.previousState ?? "—"} &rarr; <strong>{evt.newState ?? "—"}</strong>
                 </td>
-                <td className="mono" style={{ fontSize: "0.73rem", color: "#94a3b8", maxWidth: 340 }}>
+                <td className="mono" style={{ fontSize: "0.73rem", color: "var(--text-secondary)", maxWidth: 340 }}>
                   {evt.detailsJson}
                 </td>
               </tr>

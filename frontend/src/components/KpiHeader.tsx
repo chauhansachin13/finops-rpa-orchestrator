@@ -27,83 +27,83 @@ export function KpiHeader({ analytics, onResetCircuitBreaker }: Props) {
     <section className="kpi-grid" aria-label="FinOps Operational KPIs">
       <div className="kpi-card">
         <div className="kpi-label">
-          <span>Straight-Through Processing</span>
-          <Activity size={16} color="#38bdf8" />
+          <span>Auto-Cleared Rate (STP %)</span>
+          <Activity size={16} color="#005daa" />
         </div>
-        <div className="kpi-value tabular-nums" style={{ color: "#38bdf8" }}>
+        <div className="kpi-value tabular-nums" style={{ color: "var(--ss-cobalt)" }}>
           {analytics ? `${analytics.stpRatePct.toFixed(2)}%` : "—"}
         </div>
         <div className="kpi-meta tabular-nums">
           {analytics
-            ? `${analytics.totalStpItems.toLocaleString()} / ${analytics.totalFeedItems.toLocaleString()} items automated`
+            ? `${analytics.totalStpItems.toLocaleString()} of ${analytics.totalFeedItems.toLocaleString()} payments cleared without human work`
             : "Loading metrics..."}
         </div>
       </div>
 
       <div className="kpi-card">
         <div className="kpi-label">
-          <span>Auto-Resolved &amp; Matched</span>
-          <Bot size={16} color="#10b981" />
+          <span>Auto-Matched &amp; ML Cleared</span>
+          <Bot size={16} color="#047857" />
         </div>
-        <div className="kpi-value tabular-nums" style={{ color: "#34d399" }}>
+        <div className="kpi-value tabular-nums" style={{ color: "#047857" }}>
           {analytics ? analytics.totalStpItems.toLocaleString() : "—"}
         </div>
         <div className="kpi-meta tabular-nums">
           {analytics
-            ? `${analytics.totalAutoMatched} exact + ${analytics.totalAutoResolved} ML auto-posted`
-            : "Deterministic + ML"}
+            ? `${analytics.totalAutoMatched} exact + ${analytics.totalAutoResolved} ML small-variance cleared`
+            : "Rules + ML auto-clear"}
         </div>
       </div>
 
       <div className="kpi-card">
         <div className="kpi-label">
-          <span>Analyst Hours Saved ROI</span>
-          <Clock size={16} color="#818cf8" />
+          <span>Manual Work Saved (ROI)</span>
+          <Clock size={16} color="#3730a3" />
         </div>
-        <div className="kpi-value tabular-nums" style={{ color: "#a5b4fc" }}>
+        <div className="kpi-value tabular-nums" style={{ color: "#3730a3" }}>
           {analytics ? `${analytics.estimatedHoursSaved.toFixed(2)} hrs` : "—"}
         </div>
         <div className="kpi-meta tabular-nums">
           {analytics
-            ? `Avg bot latency ${analytics.avgBotDurationMs.toFixed(0)} ms across ${analytics.totalBatches} batches`
-            : "6.5 min manual baseline"}
+            ? `Avg bot speed ${analytics.avgBotDurationMs.toFixed(0)} ms across ${analytics.totalBatches} batches`
+            : "6.5 min saved per auto-cleared item"}
         </div>
       </div>
 
       <div className="kpi-card">
         <div className="kpi-label">
-          <span>SLA Compliance</span>
+          <span>On-Time Deadline (SLA)</span>
           {analytics && analytics.slaBreachedOpenCount > 0 ? (
-            <AlertTriangle size={16} color="#f59e0b" />
+            <AlertTriangle size={16} color="#b45309" />
           ) : (
-            <ShieldCheck size={16} color="#10b981" />
+            <ShieldCheck size={16} color="#047857" />
           )}
         </div>
         <div
           className="kpi-value tabular-nums"
           style={{
             color:
-              analytics && analytics.slaCompliancePct < 80 ? "#fbbf24" : "#34d399",
+              analytics && analytics.slaCompliancePct < 80 ? "#b45309" : "#047857",
           }}
         >
           {analytics ? `${analytics.slaCompliancePct.toFixed(1)}%` : "—"}
         </div>
         <div className="kpi-meta tabular-nums">
           {analytics
-            ? `${analytics.totalHitlRequired} open HITL · ${analytics.slaBreachedOpenCount} SLA breached`
+            ? `${analytics.totalHitlRequired} need review · ${analytics.slaBreachedOpenCount} overdue`
             : "T+1 settlement target"}
         </div>
       </div>
 
       <div className="kpi-card">
         <div className="kpi-label">
-          <span>DLQ &amp; Circuit Breaker</span>
-          <ShieldAlert size={16} color={cb?.state === "CLOSED" ? "#34d399" : "#f87171"} />
+          <span>Retry Queue &amp; Failover</span>
+          <ShieldAlert size={16} color={cb?.state === "CLOSED" ? "#047857" : "#b91c1c"} />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
           <span
             className="kpi-value tabular-nums"
-            style={{ color: analytics && analytics.totalDlqItems > 0 ? "#f87171" : "#f1f5f9" }}
+            style={{ color: analytics && analytics.totalDlqItems > 0 ? "#b91c1c" : "var(--ss-navy)" }}
           >
             {analytics ? analytics.totalDlqItems : "—"}
           </span>
@@ -114,7 +114,7 @@ export function KpiHeader({ analytics, onResetCircuitBreaker }: Props) {
           )}
         </div>
         <div className="kpi-meta" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-          <span>Worker :8103 fault tolerance</span>
+          <span>Circuit breaker protects Python worker</span>
           {cb && cb.state !== "CLOSED" && (
             <button type="button" className="btn" style={{ padding: "0.2rem 0.5rem", fontSize: "0.72rem" }} onClick={onResetCircuitBreaker}>
               <RefreshCw size={12} /> Reset

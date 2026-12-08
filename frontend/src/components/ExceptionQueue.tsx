@@ -62,9 +62,9 @@ export function ExceptionQueue({
     <div className="panel">
       <div className="panel-header">
         <div>
-          <h2 className="panel-title">3-Way Reconciliation &amp; Exception HITL Queue</h2>
-          <p style={{ margin: "0.2rem 0 0", fontSize: "0.82rem", color: "#94a3b8" }}>
-            Inspect side-by-side Custodian/AP Feed vs SQL Ledger diffs, calibrated ML probabilities, and resolve or replay DLQ cases.
+          <h2 className="panel-title">Payment Mismatches Waiting for Review (HITL Queue)</h2>
+          <p className="panel-subtitle">
+            Payments the bot paused for safety. Click <strong>Review</strong> on any row to compare the Bank Statement vs. Company Ledger side-by-side and ask AI for root cause.
           </p>
         </div>
 
@@ -72,30 +72,30 @@ export function ExceptionQueue({
           <input
             type="search"
             className="input"
-            placeholder="Search case, counterparty, rail..."
+            placeholder="Search case, bank, rail..."
             aria-label="Search exceptions"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ minWidth: 210 }}
           />
           <select className="select" value={filterMode} onChange={(e) => onChangeMode(e.target.value)} aria-label="Filter resolution mode">
-            <option value="">All Modes</option>
-            <option value="HITL_REQUIRED">HITL_REQUIRED</option>
-            <option value="DEAD_LETTER">DEAD_LETTER</option>
-            <option value="AUTO_RECONCILED">AUTO_RECONCILED</option>
-            <option value="APPROVED_BY_OPS">APPROVED_BY_OPS</option>
-            <option value="REPLAYED_FROM_DLQ">REPLAYED_FROM_DLQ</option>
+            <option value="">All Statuses</option>
+            <option value="HITL_REQUIRED">Needs Human Review (HITL)</option>
+            <option value="DEAD_LETTER">Retry Queue (DEAD_LETTER)</option>
+            <option value="AUTO_RECONCILED">Auto-Cleared by ML</option>
+            <option value="APPROVED_BY_OPS">Approved by Ops</option>
+            <option value="REPLAYED_FROM_DLQ">Replayed from Retry Queue</option>
           </select>
           <select className="select" value={filterCategory} onChange={(e) => onChangeCategory(e.target.value)} aria-label="Filter category">
-            <option value="">All Categories</option>
-            <option value="FX_ROUNDING">FX_ROUNDING</option>
-            <option value="TIMING_LAG">TIMING_LAG</option>
-            <option value="FEE_VARIANCE">FEE_VARIANCE</option>
-            <option value="DUPLICATE_ENTRY">DUPLICATE_ENTRY</option>
-            <option value="CRITICAL_BREAK">CRITICAL_BREAK</option>
+            <option value="">All Mismatch Types</option>
+            <option value="FX_ROUNDING">FX_ROUNDING (Currency Diff)</option>
+            <option value="TIMING_LAG">TIMING_LAG (Late Settlement)</option>
+            <option value="FEE_VARIANCE">FEE_VARIANCE (Bank Wire Fee)</option>
+            <option value="DUPLICATE_ENTRY">DUPLICATE_ENTRY (Sent Twice)</option>
+            <option value="CRITICAL_BREAK">CRITICAL_BREAK (Missing / High Risk)</option>
           </select>
           <select className="select" value={filterSeverity} onChange={(e) => onChangeSeverity(e.target.value)} aria-label="Filter severity">
-            <option value="">All Severities</option>
+            <option value="">All Priorities</option>
             <option value="CRITICAL">CRITICAL</option>
             <option value="HIGH">HIGH</option>
             <option value="MEDIUM">MEDIUM</option>
@@ -108,21 +108,21 @@ export function ExceptionQueue({
         <table>
           <thead>
             <tr>
-              <th>Case</th>
-              <th>Counterparty / Rail</th>
-              <th>Category &amp; ML Conf</th>
-              <th>Severity</th>
-              <th>Delta USD</th>
-              <th>BPS Var</th>
-              <th>SLA Risk</th>
-              <th>Resolution Mode</th>
+              <th>Case ID</th>
+              <th>Counterparty / Network</th>
+              <th>Mismatch Type &amp; ML Conf</th>
+              <th>Priority</th>
+              <th>Amount Diff (USD)</th>
+              <th>BPS Diff</th>
+              <th>Deadline Status</th>
+              <th>Queue Status</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
             {visibleExceptions.length === 0 ? (
               <tr>
-                <td colSpan={9} style={{ textAlign: "center", color: "#94a3b8", padding: "2rem" }}>
+                <td colSpan={9} style={{ textAlign: "center", color: "var(--text-secondary)", padding: "2rem" }}>
                   No exception cases match the current filters.
                 </td>
               </tr>
@@ -130,19 +130,19 @@ export function ExceptionQueue({
               visibleExceptions.map((exc) => (
                 <tr key={exc.id}>
                   <td>
-                    <div className="mono" style={{ fontWeight: 700, color: "#7dd3fc" }}>{exc.caseCode}</div>
-                    <div className="mono" style={{ fontSize: "0.72rem", color: "#64748b" }}>{exc.batchCode}</div>
+                    <div className="mono" style={{ fontWeight: 700, color: "var(--ss-cobalt)" }}>{exc.caseCode}</div>
+                    <div className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{exc.batchCode}</div>
                   </td>
                   <td>
                     <div style={{ fontWeight: 600 }}>{exc.feedItem?.counterparty ?? "—"}</div>
-                    <div className="mono" style={{ fontSize: "0.73rem", color: "#94a3b8" }}>
+                    <div className="mono" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
                       {exc.feedItem?.rail ?? "—"} &middot; {exc.feedItem?.feedRef ?? "—"}
                     </div>
                   </td>
                   <td>
                     <span className="badge badge-indigo">{exc.predictedCategory}</span>
-                    <div className="tabular-nums" style={{ fontSize: "0.74rem", color: "#cbd5e1", marginTop: "0.25rem" }}>
-                      {(Number(exc.mlConfidence) * 100).toFixed(1)}% conf
+                    <div className="tabular-nums" style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "0.25rem" }}>
+                      {(Number(exc.mlConfidence) * 100).toFixed(1)}% confidence
                     </div>
                   </td>
                   <td>
@@ -174,8 +174,8 @@ export function ExceptionQueue({
                     <div style={{ display: "flex", gap: "0.4rem" }}>
                       <button
                         type="button"
-                        className="btn"
-                        style={{ padding: "0.3rem 0.6rem", fontSize: "0.75rem" }}
+                        className="btn btn-primary"
+                        style={{ padding: "0.32rem 0.65rem", fontSize: "0.75rem" }}
                         onClick={() => onSelectException(exc)}
                       >
                         <Eye size={13} /> Review
@@ -184,10 +184,10 @@ export function ExceptionQueue({
                         <button
                           type="button"
                           className="btn btn-rose"
-                          style={{ padding: "0.3rem 0.6rem", fontSize: "0.75rem" }}
+                          style={{ padding: "0.32rem 0.65rem", fontSize: "0.75rem" }}
                           onClick={() => void onReplayException(exc.id)}
                         >
-                          <RotateCcw size={13} /> Replay
+                          <RotateCcw size={13} /> Retry
                         </button>
                       )}
                     </div>

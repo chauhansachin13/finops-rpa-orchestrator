@@ -93,7 +93,22 @@ describe("FinOps RPA Workbench UI", () => {
         ledgerEntry: null,
       },
     ]);
-    mockedClient.listLedger.mockResolvedValue([]);
+    mockedClient.listLedger.mockResolvedValue([
+      {
+        id: 1,
+        ledgerRef: "LDG-2026-0001",
+        accountId: "CUST-US-EQ-101",
+        counterparty: "State Street Bank & Trust",
+        rail: "SWIFT_MT940",
+        instrumentOrInvoice: "US912828ZT04",
+        currency: "USD",
+        amount: 1250000,
+        usdEquivalent: 1250000,
+        valueDate: "2026-12-08T08:00:00Z",
+        settlementStatus: "SETTLED",
+        createdAt: "2026-12-08T08:00:00Z",
+      },
+    ]);
     mockedClient.listAudit.mockResolvedValue([]);
     mockedClient.getSqlBenchmarks.mockResolvedValue({
       generated_at: "2026-12-08T17:36:18Z",
@@ -173,10 +188,18 @@ describe("FinOps RPA Workbench UI", () => {
     fireEvent.change(searchInput, { target: { value: "nonexistent-cp" } });
     expect(screen.getByText(/No exception cases match/i)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: /Core SQL Ledger/i }));
+    expect(screen.getByText("LDG-2026-0001")).toBeInTheDocument();
+    const ledgerSearch = screen.getByLabelText("Search company ledger");
+    fireEvent.change(ledgerSearch, { target: { value: "no-match" } });
+    expect(screen.queryByText("LDG-2026-0001")).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: /SQL Tuning Lab/i }));
     expect(screen.getByText(/BRIN Savings: 99.1%/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /AI & MLOps Guardrails/i }));
     expect(screen.getByText(/CHALLENGER PROMOTED/i)).toBeInTheDocument();
+
+    expect(screen.getByText(/How to Use This Workbench/i)).toBeInTheDocument();
   });
 });

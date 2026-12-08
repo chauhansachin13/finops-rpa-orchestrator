@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bot,
   BrainCircuit,
+  Compass,
   Database,
   FileSpreadsheet,
   GitCompareArrows,
@@ -35,10 +36,12 @@ type TabId = "console" | "exceptions" | "ledger" | "sql" | "mlops" | "audit";
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("console");
   const [role, setRole] = useState<FinOpsRole>("OPS_CHECKER");
+  const [showGuide, setShowGuide] = useState(true);
   const [analytics, setAnalytics] = useState<RoiAnalytics | null>(null);
   const [batches, setBatches] = useState<RpaBatch[]>([]);
   const [exceptions, setExceptions] = useState<ExceptionCaseView[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [ledgerSearch, setLedgerSearch] = useState("");
   const [auditEvents, setAuditEvents] = useState<AuditTrailEntry[]>([]);
   const [sqlBenchmarks, setSqlBenchmarks] = useState<SqlBenchmarkReport | null>(null);
   const [mlopsDrift, setMlopsDrift] = useState<MlopsDriftReport | null>(null);
@@ -81,7 +84,7 @@ export function App() {
     } catch (err) {
       setBanner({
         type: "error",
-        text: err instanceof Error ? err.message : "Failed to reach Spring Boot API (:8083)",
+        text: err instanceof Error ? err.message : "Failed to reach FinOps Java API",
       });
     }
   }, [filterMode, filterCategory, filterSeverity, auditEntityFilter]);
@@ -89,6 +92,17 @@ export function App() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const filteredLedger = useMemo(() => {
+    const q = ledgerSearch.trim().toLowerCase();
+    if (!q) return ledger;
+    return ledger.filter((row) =>
+      [row.ledgerRef, row.accountId, row.counterparty, row.rail, row.instrumentOrInvoice, row.settlementStatus]
+        .join(" ")
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [ledger, ledgerSearch]);
 
   const handleSimulateAndRun = async (count: number, sourceSystem: string) => {
     setBusy(true);
@@ -99,8 +113,8 @@ export function App() {
       setBanner({
         type: resp.deadLettered ? "error" : "info",
         text: resp.deadLettered
-          ? `Batch ${resp.batch.batchCode} routed to DEAD_LETTER after RPA worker circuit breaker trip.`
-          : `Batch ${resp.batch.batchCode} reconciled: ${resp.batch.stpRatePct}% STP (${resp.batch.autoMatchedCount} matched, ${resp.batch.autoResolvedCount} ML auto-resolved, ${resp.batch.hitlRequiredCount} HITL).`,
+          ? `Batch ${resp.batch.batchCode} moved to Retry Queue (DEAD_LETTER) after worker failover.`
+          : `Batch ${resp.batch.batchCode} finished: ${resp.batch.stpRatePct}% auto-cleared (${resp.batch.autoMatchedCount} exact + ${resp.batch.autoResolvedCount} ML cleared, ${resp.batch.hitlRequiredCount} need review).`,
       });
       await loadAll();
     } catch (err) {
@@ -126,7 +140,7 @@ export function App() {
       setLatestSteps(resp.pipelineSteps);
       setBanner({
         type: "info",
-        text: `Ingested & reconciled ${resp.batch.batchCode} (${resp.batch.stpRatePct}% STP).`,
+        text: `Processed custom batch ${resp.batch.batchCode} (${resp.batch.stpRatePct}% auto-cleared).`,
       });
       await loadAll();
     } catch (err) {
@@ -146,7 +160,7 @@ export function App() {
       }
       setBanner({
         type: res.rpaRun?.deadLettered ? "error" : "info",
-        text: `CSV ${file.name} (${res.ingestedItems} rows) reconciled in ${res.batch.batchCode}: ${res.batch.stpRatePct}% STP.`,
+        text: `Uploaded ${file.name} (${res.ingestedItems} rows) in batch ${res.batch.batchCode}: ${res.batch.stpRatePct}% auto-cleared.`,
       });
       await loadAll();
     } catch (err) {
@@ -192,7 +206,7 @@ export function App() {
       }
       setBanner({
         type: "info",
-        text: `Inspecting ${detail.batch.batchCode}: ${detail.feedItems.length} feed items, ${detail.exceptions.length} exceptions.`,
+        text: `Loaded ${detail.batch.batchCode}: ${detail.feedItems.length} payment rows, ${detail.exceptions.length} flagged breaks.`,
       });
     } catch (err) {
       setBanner({ type: "error", text: err instanceof Error ? err.message : "Failed to load batch detail" });
@@ -233,24 +247,41 @@ export function App() {
     }
   };
 
+  const openReviewCount = exceptions.filter(
+    (e) => e.resolutionMode === "HITL_REQUIRED" || e.resolutionMode === "DEAD_LETTER"
+  ).length;
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-icon">
-            <Bot size={20} />
+          <div className="brand-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+              <path
+                d="M3 10.5C7.5 6.5 13 6.5 17.5 9.5C20.5 11.5 23 11.5 25 9.5"
+                stroke="#005DAA"
+                strokeWidth="3.1"
+                strokeLinecap="round"
+              />
+              <path
+                d="M3 18.5C7.5 14.5 13 14.5 17.5 17.5C20.5 19.5 23 19.5 25 17.5"
+                stroke="#0A2240"
+                strokeWidth="3.1"
+                strokeLinecap="round"
+              />
+            </svg>
           </div>
           <div>
             <h1 className="brand-title">FinOps RPA Orchestrator</h1>
             <p className="brand-subtitle">
-              3-Way Institutional Reconciliation &amp; ML Exception-Triage Workbench
+              Institutional Custody Payment Matching &amp; Exception Review Workbench
             </p>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", color: "#94a3b8" }}>
-            <ShieldCheck size={15} color="#34d399" />
-            Role:
+        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", color: "#e2e8f0", fontWeight: 600 }}>
+            <ShieldCheck size={15} color="#7dd3fc" />
+            Active Role:
             <select
               className="select"
               value={role}
@@ -261,14 +292,17 @@ export function App() {
                 apiClient.setRole(next);
               }}
             >
-              <option value="OPS_CHECKER">OPS_CHECKER (Maker+Checker)</option>
-              <option value="OPS_ANALYST">OPS_ANALYST (&le;$5k Maker)</option>
-              <option value="AUDITOR">AUDITOR (Read-Only)</option>
+              <option value="OPS_CHECKER">OPS_CHECKER (Can Approve All Breaks)</option>
+              <option value="OPS_ANALYST">OPS_ANALYST (&le;$5k Maker Only)</option>
+              <option value="AUDITOR">AUDITOR (Read-Only View)</option>
             </select>
           </label>
-          <span className="badge badge-cyan mono">Java :8083</span>
-          <span className="badge badge-indigo mono">Py-ML :8103</span>
-          <span className="badge badge-emerald mono">PG16 finops_rpa</span>
+          <span className="badge badge-navy-pill mono">Java API</span>
+          <span className="badge badge-navy-pill mono">Python AI</span>
+          <span className="badge badge-navy-pill mono">PG16 DB</span>
+          <button type="button" className="btn" onClick={() => setShowGuide((g) => !g)}>
+            <Compass size={14} /> {showGuide ? "Hide Guide" : "Quick Guide"}
+          </button>
           <button type="button" className="btn" onClick={() => void loadAll()}>
             <RefreshCw size={14} /> Refresh
           </button>
@@ -276,11 +310,52 @@ export function App() {
       </header>
 
       <main className="main-container">
+        {showGuide && (
+          <section className="guide-strip" aria-label="Quick Start Workflow Guide">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+              <div>
+                <strong style={{ fontSize: "0.9rem", color: "var(--ss-navy)" }}>
+                  How to Use This Workbench (3 Simple Steps)
+                </strong>
+                <span style={{ marginLeft: "0.5rem", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                  Matches incoming external bank payments against the internal PostgreSQL company ledger.
+                </span>
+              </div>
+              <span className="badge badge-cyan">Role: {role}</span>
+            </div>
+            <div className="guide-steps">
+              <button type="button" className="guide-step-card" onClick={() => setActiveTab("console")}>
+                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ss-cobalt)" }}>STEP 1 &middot; UPLOAD BANK STATEMENT</div>
+                <div style={{ fontSize: "0.81rem", marginTop: "0.2rem", color: "var(--text-secondary)" }}>
+                  Download <strong>Sample CSV</strong> or click <strong>Run Sample Batch</strong> to match payments automatically.
+                </div>
+              </button>
+              <button type="button" className="guide-step-card" onClick={() => setActiveTab("exceptions")}>
+                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ss-cobalt)" }}>STEP 2 &middot; REVIEW FLAGGED BREAKS</div>
+                <div style={{ fontSize: "0.81rem", marginTop: "0.2rem", color: "var(--text-secondary)" }}>
+                  Open any row with <strong>Review</strong>, compare side-by-side diffs, run <strong>LangGraph AI</strong>, and test <strong>Analyst vs Checker</strong> roles.
+                </div>
+              </button>
+              <button type="button" className="guide-step-card" onClick={() => setActiveTab("audit")}>
+                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ss-cobalt)" }}>STEP 3 &middot; VERIFY LEDGER, SQL &amp; AUDIT</div>
+                <div style={{ fontSize: "0.81rem", marginTop: "0.2rem", color: "var(--text-secondary)" }}>
+                  Inspect the Company Ledger, run read-only <strong>SQL EXPLAIN</strong> plans, and view immutable audit logs.
+                </div>
+              </button>
+            </div>
+          </section>
+        )}
+
         <KpiHeader
           analytics={analytics}
           onResetCircuitBreaker={async () => {
-            await apiClient.resetCircuitBreaker();
-            await loadAll();
+            try {
+              await apiClient.resetCircuitBreaker();
+              setBanner({ type: "info", text: "Python worker circuit breaker reset to CLOSED." });
+              await loadAll();
+            } catch (err) {
+              setBanner({ type: "error", text: err instanceof Error ? err.message : "Circuit breaker reset blocked" });
+            }
           }}
         />
 
@@ -288,12 +363,13 @@ export function App() {
           <div
             className="alert-banner"
             style={{
-              background: banner.type === "error" ? "rgba(239,68,68,0.14)" : "rgba(56,189,248,0.12)",
-              border: `1px solid ${banner.type === "error" ? "rgba(239,68,68,0.4)" : "rgba(56,189,248,0.35)"}`,
+              background: banner.type === "error" ? "#fef2f2" : "#eff6ff",
+              border: `1px solid ${banner.type === "error" ? "#fecaca" : "#bfdbfe"}`,
+              color: banner.type === "error" ? "#991b1b" : "#0a2240",
             }}
           >
             <span>{banner.text}</span>
-            <button type="button" className="btn" style={{ padding: "0.2rem 0.5rem" }} onClick={() => setBanner(null)}>
+            <button type="button" className="btn" style={{ padding: "0.25rem 0.6rem" }} onClick={() => setBanner(null)}>
               Dismiss
             </button>
           </div>
@@ -306,42 +382,42 @@ export function App() {
               className={`tab-btn ${activeTab === "console" ? "active" : ""}`}
               onClick={() => setActiveTab("console")}
             >
-              <Bot size={16} /> RPA Pipeline Console
+              <Bot size={16} /> 1. RPA Pipeline Console
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "exceptions" ? "active" : ""}`}
               onClick={() => setActiveTab("exceptions")}
             >
-              <GitCompareArrows size={16} /> Exception HITL Queue ({exceptions.filter((e) => e.resolutionMode === "HITL_REQUIRED" || e.resolutionMode === "DEAD_LETTER").length})
+              <GitCompareArrows size={16} /> 2. Exception HITL Queue ({openReviewCount})
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "ledger" ? "active" : ""}`}
               onClick={() => setActiveTab("ledger")}
             >
-              <FileSpreadsheet size={16} /> Core SQL Ledger ({ledger.length})
+              <FileSpreadsheet size={16} /> 3. Core SQL Ledger ({ledger.length})
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "sql" ? "active" : ""}`}
               onClick={() => setActiveTab("sql")}
             >
-              <Database size={16} /> SQL Tuning Lab
+              <Database size={16} /> 4. SQL Tuning Lab
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "mlops" ? "active" : ""}`}
               onClick={() => setActiveTab("mlops")}
             >
-              <BrainCircuit size={16} /> AI &amp; MLOps Guardrails
+              <BrainCircuit size={16} /> 5. AI &amp; MLOps Guardrails
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "audit" ? "active" : ""}`}
               onClick={() => setActiveTab("audit")}
             >
-              <ScrollText size={16} /> Compliance Audit Trail ({auditEvents.length})
+              <ScrollText size={16} /> 6. Compliance Audit Trail ({auditEvents.length})
             </button>
           </div>
         </div>
@@ -377,8 +453,24 @@ export function App() {
         {activeTab === "ledger" && (
           <div className="panel">
             <div className="panel-header">
-              <h2 className="panel-title">Core Custody &amp; AP SQL Ledger</h2>
-              <span className="badge badge-slate tabular-nums">{ledger.length} entries</span>
+              <div>
+                <h2 className="panel-title">Company Official Ledger (PostgreSQL Reference Book)</h2>
+                <p className="panel-subtitle">
+                  Official custody &amp; corporate accounting entries. External bank CSV payments are checked against these records.
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                <input
+                  type="search"
+                  className="input"
+                  placeholder="Search ledger ref, bank, status..."
+                  aria-label="Search company ledger"
+                  value={ledgerSearch}
+                  onChange={(e) => setLedgerSearch(e.target.value)}
+                  style={{ minWidth: 220 }}
+                />
+                <span className="badge badge-slate tabular-nums">{filteredLedger.length} entries</span>
+              </div>
             </div>
             <div className="table-wrap">
               <table>
@@ -386,8 +478,8 @@ export function App() {
                   <tr>
                     <th>Ledger Ref</th>
                     <th>Account</th>
-                    <th>Counterparty</th>
-                    <th>Rail</th>
+                    <th>Counterparty / Bank</th>
+                    <th>Network</th>
                     <th>Instrument / Invoice</th>
                     <th>Native Amount</th>
                     <th>USD Equivalent</th>
@@ -395,9 +487,9 @@ export function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ledger.map((row) => (
+                  {filteredLedger.map((row) => (
                     <tr key={row.id}>
-                      <td className="mono" style={{ color: "#7dd3fc", fontWeight: 600 }}>{row.ledgerRef}</td>
+                      <td className="mono" style={{ color: "var(--ss-cobalt)", fontWeight: 700 }}>{row.ledgerRef}</td>
                       <td className="mono">{row.accountId}</td>
                       <td>{row.counterparty}</td>
                       <td className="mono">{row.rail}</td>
@@ -471,9 +563,13 @@ export function App() {
             entityFilter={auditEntityFilter}
             onChangeEntityFilter={setAuditEntityFilter}
             onTriggerSlaScan={async () => {
-              const res = await apiClient.triggerSlaScan();
-              setBanner({ type: "info", text: `SLA scan completed: ${res.escalatedCount} overdue case(s) flagged.` });
-              await loadAll();
+              try {
+                const res = await apiClient.triggerSlaScan();
+                setBanner({ type: "info", text: `SLA scan completed: ${res.escalatedCount} overdue case(s) flagged.` });
+                await loadAll();
+              } catch (err) {
+                setBanner({ type: "error", text: err instanceof Error ? err.message : "SLA scan failed" });
+              }
             }}
           />
         )}
