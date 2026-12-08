@@ -54,13 +54,13 @@ Validate the Bicep template offline (zero cost):
 ```bash
 az bicep build --file infra/azure/main.bicep --stdout > /dev/null
 ```
-Deploy to Azure (using signed-in `az` subscription):
+Deploy to Azure (using signed-in `az` subscription; builds `linux/amd64` images locally and pushes via ACR OAuth token so it also works on `Azure for Students` where cloud ACR Tasks are restricted):
 ```bash
-./scripts/deploy_azure.sh rg-finops-rpa eastus
+./scripts/deploy_azure.sh rg-finops-rpa-ea eastasia
 ```
-Tear down resource group cleanly when finished:
+Tear down the resource group cleanly when finished:
 ```bash
-./scripts/teardown_azure.sh rg-finops-rpa
+./scripts/teardown_azure.sh rg-finops-rpa-ea
 ```
 
 ---

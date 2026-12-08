@@ -1,0 +1,16 @@
+.git
+.github
+*/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/node_modules
+**/dist
+**/.vite
+**/target
+artifacts/models/*.joblib
+artifacts/models/*.pt
+*.log
+.DS_Store
+.env
+.env.local

@@ -121,7 +121,7 @@ docker compose up --build -d
 ### Option C: Microsoft Azure Deployment
 ```bash
 az bicep build --file infra/azure/main.bicep --stdout > /dev/null
-./scripts/deploy_azure.sh rg-finops-rpa eastus
+./scripts/deploy_azure.sh rg-finops-rpa-ea eastasia
 ```
 
 ---

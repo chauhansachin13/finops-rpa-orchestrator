@@ -11,6 +11,12 @@ param environmentName string = 'prod'
 @maxLength(12)
 param namePrefix string = 'finopsrpa'
 
+@description('Deploy Container Apps once ACR images are pushed')
+param deployContainerApps bool = true
+
+@description('Deploy custom images from ACR once built; keep false for initial bootstrap')
+param useAcrImages bool = false
+
 @secure()
 @description('PostgreSQL administrator password')
 param postgresAdminPassword string
@@ -86,8 +92,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     }
     enableRbacAuthorization: true
     enableSoftDelete: true
-    softDeleteRetentionInDays: 90
-    enablePurgeProtection: true
+    softDeleteRetentionInDays: 7
   }
 }
 
@@ -147,7 +152,7 @@ resource containerAppsEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
-resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = {
+resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployContainerApps) {
   name: '${namePrefix}-worker-${environmentName}'
   location: location
   identity: {
@@ -156,13 +161,22 @@ resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = {
       '${managedIdentity.id}': {}
     }
   }
+  dependsOn: [
+    acrPullAssignment
+  ]
   properties: {
     managedEnvironmentId: containerAppsEnv.id
     configuration: {
       ingress: {
-        external: false
+        external: true
         targetPort: 8103
         transport: 'http'
+        traffic: [
+          {
+            latestRevision: true
+            weight: 100
+          }
+        ]
       }
       secrets: [
         {
@@ -181,10 +195,10 @@ resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'rpa-worker'
-          image: 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          image: useAcrImages ? '${acr.properties.loginServer}/finops-rpa-worker:latest' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
           resources: {
-            cpu: json('0.5')
-            memory: '1Gi'
+            cpu: json('1.0')
+            memory: '2Gi'
           }
           env: [
             { name: 'FINOPS_DB_HOST', value: postgres.properties.fullyQualifiedDomainName }
@@ -192,6 +206,7 @@ resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'FINOPS_DB_NAME', value: 'finops_rpa' }
             { name: 'FINOPS_DB_USER', value: postgresAdminUser }
             { name: 'FINOPS_DB_PASSWORD', secretRef: 'pg-password' }
+            { name: 'FINOPS_DB_SSLMODE', value: 'require' }
           ]
         }
       ]
@@ -203,7 +218,7 @@ resource rpaWorkerApp 'Microsoft.App/containerApps@2024-03-01' = {
   }
 }
 
-resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = {
+resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = if (deployContainerApps) {
   name: '${namePrefix}-java-${environmentName}'
   location: location
   identity: {
@@ -212,13 +227,22 @@ resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = {
       '${managedIdentity.id}': {}
     }
   }
+  dependsOn: [
+    acrPullAssignment
+  ]
   properties: {
     managedEnvironmentId: containerAppsEnv.id
     configuration: {
       ingress: {
         external: true
         targetPort: 8083
-        transport: 'http'
+        transport: 'auto'
+        traffic: [
+          {
+            latestRevision: true
+            weight: 100
+          }
+        ]
       }
       secrets: [
         {
@@ -237,7 +261,7 @@ resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'java-api'
-          image: 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          image: useAcrImages ? '${acr.properties.loginServer}/finops-java-api:latest' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
           resources: {
             cpu: json('0.5')
             memory: '1Gi'
@@ -247,7 +271,8 @@ resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'FINOPS_DB_URL', value: 'jdbc:postgresql://${postgres.properties.fullyQualifiedDomainName}:5432/finops_rpa?sslmode=require' }
             { name: 'FINOPS_DB_USER', value: postgresAdminUser }
             { name: 'FINOPS_DB_PASSWORD', secretRef: 'pg-password' }
-            { name: 'FINOPS_RPA_WORKER_URL', value: 'https://${rpaWorkerApp.properties.configuration.ingress.fqdn}' }
+            { name: 'FINOPS_RPA_WORKER_URL', value: 'https://${namePrefix}-worker-${environmentName}.${containerAppsEnv.properties.defaultDomain}' }
+            { name: 'FINOPS_CORS_ORIGINS', value: 'https://*.azurecontainerapps.io,http://localhost:5183,http://127.0.0.1:5183' }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
           ]
         }
@@ -260,7 +285,64 @@ resource javaMiddleTierApp 'Microsoft.App/containerApps@2024-03-01' = {
   }
 }
 
+resource frontendApp 'Microsoft.App/containerApps@2024-03-01' = if (deployContainerApps) {
+  name: '${namePrefix}-ui-${environmentName}'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${managedIdentity.id}': {}
+    }
+  }
+  dependsOn: [
+    acrPullAssignment
+  ]
+  properties: {
+    managedEnvironmentId: containerAppsEnv.id
+    configuration: {
+      ingress: {
+        external: true
+        targetPort: 80
+        transport: 'auto'
+        traffic: [
+          {
+            latestRevision: true
+            weight: 100
+          }
+        ]
+      }
+      registries: [
+        {
+          server: acr.properties.loginServer
+          identity: managedIdentity.id
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'workbench-ui'
+          image: useAcrImages ? '${acr.properties.loginServer}/finops-workbench-ui:latest' : 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+        }
+      ]
+      scale: {
+        minReplicas: 1
+        maxReplicas: 2
+      }
+    }
+  }
+}
+
 output acrLoginServer string = acr.properties.loginServer
+output postgresServerName string = postgres.name
 output postgresFqdn string = postgres.properties.fullyQualifiedDomainName
-output javaApiUrl string = 'https://${javaMiddleTierApp.properties.configuration.ingress.fqdn}'
+output workerAppName string = '${namePrefix}-worker-${environmentName}'
+output javaAppName string = '${namePrefix}-java-${environmentName}'
+output uiAppName string = '${namePrefix}-ui-${environmentName}'
+output javaApiUrl string = 'https://${namePrefix}-java-${environmentName}.${containerAppsEnv.properties.defaultDomain}'
+output workbenchUiUrl string = 'https://${namePrefix}-ui-${environmentName}.${containerAppsEnv.properties.defaultDomain}'
 output keyVaultUri string = keyVault.properties.vaultUri

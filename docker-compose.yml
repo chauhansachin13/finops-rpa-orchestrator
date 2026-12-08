@@ -20,7 +20,8 @@ services:
 
   rpa-worker:
     build:
-      context: ./rpa-worker
+      context: .
+      dockerfile: rpa-worker/Dockerfile
     container_name: finops-rpa-worker
     environment:
       FINOPS_DB_HOST: postgres
