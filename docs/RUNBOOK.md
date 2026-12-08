@@ -1,4 +1,4 @@
-# Operations Runbook — FinOps RPA Orchestrator
+# Operations Runbook — FinOps RPA Orchestrator (v2.0)
 
 ## 1. Local Development Startup (4-Tier Stack)
 
@@ -10,14 +10,18 @@ psql -U sachinchauhan -d finops_rpa -f db/schema.sql
 psql -U sachinchauhan -d finops_rpa -f db/seed.sql
 ```
 
-### Step 2: Python RPA & ML Worker (`:8103`)
+### Step 2: Python RPA, Agent, MLOps & SQL Worker (`:8103`)
 ```bash
 cd rpa-worker
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python rpa_cli.py --mode benchmark --dataset-size 20000 --batch-size 2000
+python rpa_cli.py --mode full-eval
 uvicorn app.main:app --host 0.0.0.0 --port 8103
+```
+Optional LLM synthesis key (default is `offline-deterministic`):
+```bash
+export ANTHROPIC_API_KEY="sk-ant-..."
 ```
 
 ### Step 3: Java 21 Spring Boot Middle Tier (`:8083`)
@@ -37,22 +41,46 @@ cd frontend
 npm install
 npm run dev
 ```
-Open `http://localhost:5183` in your browser.
+Open `http://localhost:5183`.
+
+---
 
 ## 2. Docker Compose Full-Stack Startup
 ```bash
 docker compose up --build -d
 ```
 
-## 3. Incident Playbooks
+---
+
+## 3. Microsoft Azure Container Apps Deployment (Optional)
+Validate the Bicep template offline (zero cost):
+```bash
+az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+```
+Deploy to Azure (using signed-in `az` subscription):
+```bash
+./scripts/deploy_azure.sh rg-finops-rpa eastus
+```
+Tear down resource group cleanly when finished:
+```bash
+./scripts/teardown_azure.sh rg-finops-rpa
+```
+
+---
+
+## 4. Incident & Control Playbooks
+
+### Maker-Checker 403 Rejections (`FORBIDDEN_MAKER_CHECKER`)
+- Verify the active `X-FinOps-Role` header in the UI topbar or curl request:
+  - `AUDITOR`: Read-only access; writes return HTTP `403`.
+  - `OPS_ANALYST`: Allowed on low-value breaks (`<= $5,000`) and non-critical categories; blocked on `> $5,000` or `CRITICAL_BREAK`.
+  - `OPS_CHECKER` / `ADMIN`: Authorized for high-value resolution, DLQ replays, and circuit-breaker resets.
 
 ### Circuit Breaker `OPEN` / `DEAD_LETTER` Surge
-1. Check Python RPA worker health: `curl http://localhost:8103/health`.
-2. Restart worker if needed and verify model artifact loaded (`model_loaded: true`).
-3. Reset circuit breaker from UI KPI header or `POST /api/v1/analytics/circuit-breaker/reset`.
-4. Replay queued `DEAD_LETTER` batches (`POST /api/v1/batches/{id}/replay-dlq`) or cases (`POST /api/v1/exceptions/{id}/replay`).
+1. Check Python worker health: `curl http://localhost:8103/health`.
+2. Reset circuit breaker from UI KPI header or `POST /api/v1/analytics/circuit-breaker/reset` (requires `OPS_CHECKER`).
+3. Replay queued `DEAD_LETTER` batches (`POST /api/v1/batches/{id}/replay-dlq`) or cases (`POST /api/v1/exceptions/{id}/replay`).
 
-### SLA Breach Escalations
-- The Java `@Scheduled` escalator (`SlaEscalationScheduler`) scans every 30s (`finops.sla.scan-interval-ms`).
-- Trigger manually anytime via `POST /api/v1/analytics/sla-scan` or the **Run SLA Breach Scan** button in the Compliance Audit Trail tab.
-- Query live Postgres risk view: `psql -U sachinchauhan -d finops_rpa -c "SELECT * FROM v_sla_risk_queue;"`.
+### SQL Plan Regressions & Safe Profiling
+- Inspect 120k-row PostgreSQL index benchmarks: `GET /api/v1/analytics/sql-benchmarks`.
+- Execute ad-hoc read-only `EXPLAIN (ANALYZE, BUFFERS)` via **SQL Tuning Lab** or `POST /api/v1/analytics/sql-explain`.

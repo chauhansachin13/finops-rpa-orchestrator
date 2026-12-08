@@ -39,7 +39,7 @@ jobs:
           cache: pip
           cache-dependency-path: rpa-worker/requirements.txt
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
       - name: Run Ruff lint
         run: ruff check .
       - name: Run Pytest suite
@@ -62,3 +62,37 @@ jobs:
         run: npm ci
       - name: Typecheck and build Vite bundle
         run: npm run build
+
+  postgres-and-bicep:
+    name: PostgreSQL 16 Schema & Azure Bicep Validation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: finops_rpa
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply PostgreSQL 16 schema and seed data
+        env:
+          PGPASSWORD: ci_password
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          psql -h localhost -U postgres -d finops_rpa -f db/schema.sql
+          psql -h localhost -U postgres -d finops_rpa -f db/seed.sql
+          psql -h localhost -U postgres -d finops_rpa -c "SELECT * FROM v_stp_kpis;"
+          psql -h localhost -U postgres -d finops_rpa -c "SELECT * FROM v_counterparty_break_stats;"
+          psql -h localhost -U postgres -d finops_rpa -c "\d agent_investigations"
+      - name: Validate Azure Bicep IaC template
+        run: |
+          az bicep install
+          az bicep build --file infra/azure/main.bicep --stdout > /dev/null

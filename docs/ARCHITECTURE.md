@@ -1,45 +1,50 @@
-# System Architecture — FinOps RPA Orchestrator
+# System Architecture — FinOps RPA Orchestrator (v2.0)
 
 ## 1. Architectural Overview
 
-FinOps RPA Orchestrator implements a four-tier institutional reconciliation and intelligent RPA architecture engineered for custody operations, multi-rail cash clearing, and corporate AP invoice matching:
+**FinOps RPA Orchestrator** implements a 4-tier + Cloud Infrastructure institutional custody/AP reconciliation, Multi-Agent RAG diagnosis, PostgreSQL 16 Execution Plan Lab, and PyTorch MLOps platform:
 
 ```mermaid
 flowchart LR
     UI["React 18 + TypeScript Workbench (:5183)"]
-    API["Java 21 Spring Boot 3.4 Middle Tier (:8083)"]
-    WORKER["Python 3.11 FastAPI RPA & ML Worker (:8103)"]
-    DB[("PostgreSQL 16 finops_rpa (:5432)")]
+    API["Java 21 Spring Boot 3.4 Middle Tier (:8083)\nMaker-Checker RBAC | Circuit Breaker | CSV"]
+    WORKER["Python 3.11 FastAPI Worker (:8103)\n6-Stage RPA | LangGraph Agent | PyTorch | EXPLAIN"]
+    DB[("PostgreSQL 16 finops_rpa (:5432)\nCovering / Partial / BRIN Indexes")]
+    AZ["Microsoft Azure Bicep\nContainer Apps + PG16 Flexible + Key Vault"]
 
-    UI -->|"REST + CORS (/api/v1/*)"| API
-    API -->|"JPA/Hibernate (ddl-auto=validate)"| DB
+    UI -->|"REST + X-FinOps-Role (/api/v1/*)"| API
+    API -->|"JPA + v_stp_kpis + Agent Investigations"| DB
     API -->|"HTTP + Circuit Breaker + Exp Backoff"| WORKER
-    WORKER -.->|"rpa_cli.py batch runner"| DB
+    WORKER -->|"Read-Only EXPLAIN + Benchmarks"| DB
+    AZ -.->|"./scripts/deploy_azure.sh"| API
 ```
+
+---
 
 ## 2. Layer Responsibilities
 
 ### 2.1 PostgreSQL 16 Data Tier (`db/schema.sql`)
-- **`ledger_entries`**: Internal system-of-record custody trades, cash wires, and AP invoices across `SWIFT_MT940`, `FEDWIRE`, `ACH_NACHA`, `SEPA_ISO20022`, `CUSTODY_DTCC`, and `ERP_AP_INVOICE`.
-- **`rpa_batches` & `external_feed_items`**: Inbound statement/invoice batches enforced with unique `idempotency_key` constraints and normalized USD equivalents.
-- **`rpa_bot_runs`**: Execution state machine (`QUEUED`, `RUNNING`, `SUCCEEDED`, `RETRYING`, `DEAD_LETTER`, `FAILED`), attempt counter, latency in ms, and serialized 6-stage pipeline trace.
-- **`exception_cases`**: Breaks flagged for `AUTO_RECONCILED`, `HITL_REQUIRED`, `APPROVED_BY_OPS`, `REPLAYED_FROM_DLQ`, or `DEAD_LETTER`, protected by `@Version` optimistic locking (`version` column).
-- **`audit_trail`**: Compliance ledger enforced as append-only at the database level via `trg_audit_trail_immutable` (`BEFORE UPDATE OR DELETE`).
-- **Analytical Views**: `v_stp_kpis` (Straight-Through Processing %, hours saved at 6.5 min/item manual baseline) and `v_sla_risk_queue` (breach & countdown classification).
+- **`ledger_entries` & `external_feed_items`**: Core custody settlement & AP ledger vs inbound external feeds across `SWIFT_MT940`, `FEDWIRE`, `ACH_NACHA`, `SEPA_ISO20022`, `CUSTODY_DTCC`, and `ERP_AP_INVOICE`.
+- **Advanced Indexing (`db/schema.sql`)**:
+  - **Covering `INCLUDE` Index**: `idx_ledger_ref_cov (ledger_ref) INCLUDE (account_id, counterparty, currency, amount, usd_equivalent, settlement_status)` enables Index-Only Scans (`heap_fetches = 0`).
+  - **Composite B-Tree**: `idx_feed_batch_status (batch_id, processing_status)` accelerates batch triage scans.
+  - **Partial Index**: `idx_exc_open_partial ON exception_cases (sla_deadline ASC, amount_delta_usd DESC) WHERE resolution_mode IN ('HITL_REQUIRED', 'DEAD_LETTER')` keeps only actionable breaks indexed.
+  - **BRIN Index**: `idx_feed_ts_brin USING brin (feed_timestamp)` compresses chronological range indexes by ~99% vs full B-Tree.
+- **`agent_investigations` & Append-Only `audit_trail`**: Persists 4-agent LangGraph root-cause traces alongside an immutable compliance ledger enforced by `trg_audit_trail_immutable` (`BEFORE UPDATE OR DELETE`).
+- **Analytical Views**: `v_stp_kpis`, `v_sla_risk_queue`, and `v_counterparty_break_stats` (live counterparty break rate history).
 
 ### 2.2 Java 21 + Spring Boot 3.4 Middle Tier (`backend-java/`, `:8083`)
-- **Idempotent Ingestion & Dispatch**: Rejects duplicate submissions via `Idempotency-Key` header / body lookup (`200 OK` replay vs `201 Created`).
-- **Resilient Worker Integration (`RpaWorkerClient`)**: Wraps `RestClient` calls to `:8103` with exponential backoff retries (`initialBackoffMs * 2^(attempt-1)`) and a stateful `CircuitBreakerState` (`CLOSED -> OPEN -> HALF_OPEN`).
-- **Dead-Letter Queue Routing**: When retries exhaust or the circuit opens, the batch and bot run persist cleanly in `DEAD_LETTER` state with an operator-replayable `ExceptionCase`.
-- **Scheduled SLA Breach Escalator (`SlaEscalationScheduler`)**: Periodically flags open `HITL_REQUIRED` and `DEAD_LETTER` cases past `sla_deadline`, elevates severity, and writes immutable audit events.
-- **Optimistic Locking (`@Version`)**: Prevents concurrent operators from overwriting the same exception case (`409 Conflict`).
+- **Maker-Checker RBAC (`AccessControlService`)**: Enforces `X-FinOps-Role` (`OPS_CHECKER`, `OPS_ANALYST`, `AUDITOR`, `ADMIN`). Blocks `AUDITOR` on all writes (`403`), restricts `OPS_ANALYST` from approving breaks `> $5,000` or `CRITICAL_BREAK`, and requires `OPS_CHECKER` for DLQ replay and circuit-breaker reset.
+- **CSV & JSON Idempotent Ingestion (`BatchOrchestrationService`)**: Supports `POST /api/v1/batches/upload-csv`, `Idempotency-Key` deduplication, batched `findByLedgerRefIn` + `toViews` (no N+1 queries), real counterparty historical break rates, and replay superseding (`SUPERSEDED_BY_REPLAY`).
+- **Live SQL View Analytics (`AnalyticsService`)**: Reads `v_stp_kpis` directly on PostgreSQL (with automatic JPA fallback for isolated H2 test runs).
+- **Resilient Worker Integration (`RpaWorkerClient`)**: Retries with exponential backoff, opens circuit breaker after consecutive failures, routes outages to `DEAD_LETTER`, and proxies LangGraph/MLOps/SQL endpoints.
 
-### 2.3 Python Intelligent RPA & ML Worker (`rpa-worker/`, `:8103`)
-- Executes the 6-stage RPA pipeline (`INGEST_FEED -> SCHEMA_VALIDATE -> FX_NORMALIZE -> DETERMINISTIC_RULE_MATCH -> ML_EXCEPTION_CLASSIFY -> AUTO_SETTLE_OR_ESCALATE`).
-- Scores break pairs with a calibrated `CalibratedClassifierCV(HistGradientBoostingClassifier)` trained on 13 engineered reconciliation features (basis-point variance, USD delta, signed/absolute date lag hours, token Jaccard & Levenshtein counterparty similarity, duplicate frequency, cross-currency flag, counterparty historical break rate, and settlement rail encoding).
+### 2.3 Python 3.11 Intelligent RPA, Agentic RAG, PyTorch & SQL Worker (`rpa-worker/`, `:8103`)
+- **6-Stage RPA & DQ Pipeline**: Enforces declarative Data Quality contracts + salted SHA-256 / Luhn mod-10 PII masking (`dq_governance.py`), normalized FX math, deterministic exact matching, and `StandardScaler + CalibratedClassifierCV(HistGradientBoostingClassifier)`.
+- **LangGraph Policy-RAG Break Investigator (`app/agents/break_investigator.py`)**: 4-node `StateGraph` (`EvidenceCollectorAgent -> PolicyRagAgent -> CriticGuardrailAgent -> SynthesisVerifierAgent`) grounded in 4 Custodian SOP markdown policies via hybrid `BM25Okapi` + `TfidfVectorizer` Reciprocal Rank Fusion (`policy_rag.py`) with OWASP prompt-injection firewalls. Defaults safely to `offline-deterministic` with optional `ANTHROPIC_API_KEY` synthesis.
+- **PyTorch Autoencoder & PSI/KS Drift Engine (`mlops_drift.py`)**: `Linear(13->24->6->24->13)+LayerNorm+SiLU` anomaly autoencoder plus automated PSI/KS drift checks and Champion/Challenger promotion gating.
+- **SQL Profiler (`sql_profiler.py`)**: Single-statement `SELECT` AST validator + `SET TRANSACTION READ ONLY` `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` runner + 120k-row PostgreSQL benchmark suite.
 
-### 2.4 React + TypeScript Operations Workbench (`frontend/`, `:5183`)
-- Live KPI strip (STP %, Auto-Resolved count, Hours Saved ROI, SLA Compliance %, DLQ & Circuit Breaker status).
-- RPA Pipeline Console (messy feed simulation, custom JSON batch ingestion, 6-stage execution telemetry, DLQ batch replay).
-- 3-Way Reconciliation & HITL Queue with side-by-side Feed vs SQL Ledger diff drawer and one-click resolution / DLQ replay.
-- Immutable Audit Trail Viewer and Core SQL Ledger explorer.
+### 2.4 React + TypeScript Workbench (`frontend/`, `:5183`) & Azure IaC (`infra/azure/`)
+- **Workbench UI**: RBAC role switcher (`OPS_CHECKER` / `OPS_ANALYST` / `AUDITOR`), CSV statement uploader, LangGraph investigation panel inside the 3-way diff drawer, **SQL Tuning Lab**, and **AI & MLOps Guardrails** view.
+- **Microsoft Azure Bicep (`infra/azure/main.bicep`)**: Deploys Container Apps, PostgreSQL 16 Flexible Server, ACR, Key Vault, Log Analytics, and Application Insights.

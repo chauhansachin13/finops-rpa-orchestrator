@@ -1,37 +1,40 @@
-# RPA Workflow & ML Triage Specification
+# RPA Workflow, Agentic Policy-RAG & MLOps Specification (v2.0)
 
-## 1. Six-Stage RPA Execution Pipeline
+## 1. Six-Stage RPA + Data Governance Pipeline
 
-Every batch submitted to `POST /rpa/process-batch` traverses six deterministic + machine-learning stages:
+Every batch submitted via JSON, simulated generator, or multipart CSV (`POST /api/v1/batches/upload-csv`) traverses six stages:
 
 1. **`INGEST_FEED`**
-   - Computes intra-batch composite fingerprints `(expected_ledger_ref | feed_ref, rounded_amount, currency)` to detect duplicate transmissions (`seen_duplicate_count > 1`).
-2. **`SCHEMA_VALIDATE`**
-   - Verifies non-empty `feed_ref`, `account_id`, 3-letter ISO currency code, and positive `amount`. Malformed rows short-circuit to `DEAD_LETTER`.
+   - Computes composite intra-batch fingerprints `(expected_ledger_ref | feed_ref, rounded_amount, currency)` to detect duplicate transmissions (`seen_duplicate_count > 1`).
+2. **`SCHEMA_VALIDATE` (DQ Contracts + PII/PCI Governance)**
+   - Enforces declarative contracts (`DQ_NOT_NULL`, `DQ_VALID_ISO_CURRENCY`, `DQ_POSITIVE_BOUNDED_AMOUNT`, `DQ_POSITIVE_FX_RATE`) and scans unstructured counterparty text with Luhn mod-10 PAN detection and SSN/Email masking (salted SHA-256). Invalid rows quarantine directly to `DEAD_LETTER`.
 3. **`FX_NORMALIZE`**
-   - Normalizes native transaction amounts to USD using provided `fx_rate_to_usd` or institutional fallback spot rates (`EUR`, `GBP`, `JPY`, `CHF`, `CAD`, `AUD`, `SGD`).
+   - Normalizes native transaction amounts to USD using provided `fx_rate_to_usd` or fallback spot schedules (`EUR`, `GBP`, `JPY`, `CHF`, `CAD`, `AUD`, `SGD`).
 4. **`DETERMINISTIC_RULE_MATCH`**
-   - Extracts 13 numerical and string-similarity features (`token_jaccard`, `levenshtein_similarity`, `bps_variance`, `date_lag_hours`, etc.).
-   - Items matching internal ledger within `<= 0.01 bps`, `<= 6.0h` settlement window, `>= 0.85` Levenshtein counterparty similarity, and `seen_duplicate_count == 1` are flagged as deterministic exact matches.
+   - Extracts 13 engineered reconciliation features (`bps_variance`, `abs_amount_delta_usd`, `date_lag_hours`, `token_jaccard`, `fuzzy_levenshtein`, `counterparty_hist_break_rate`, `seen_duplicate_count`, rail code) and routes clean 3-way matches (`<= 0.01 bps`, `<= 6h`, `>= 0.85` Levenshtein, `dup == 1`) directly to `AUTO_SETTLED`.
 5. **`ML_EXCEPTION_CLASSIFY`**
-   - Vectorized batch inference using `CalibratedClassifierCV(HistGradientBoostingClassifier)` predicts calibrated probabilities across six root-cause categories:
-     - `EXACT_MATCH`
-     - `FX_ROUNDING`
-     - `TIMING_LAG`
-     - `FEE_VARIANCE`
-     - `DUPLICATE_ENTRY`
-     - `CRITICAL_BREAK`
+   - Vectorized `StandardScaler + CalibratedClassifierCV(HistGradientBoostingClassifier)` predicts six exception classes (`EXACT_MATCH`, `FX_ROUNDING`, `TIMING_LAG`, `FEE_VARIANCE`, `DUPLICATE_ENTRY`, `CRITICAL_BREAK`) plus calibrated confidence scores.
 6. **`AUTO_SETTLE_OR_ESCALATE`**
-   - Deterministic & confidence-gated routing policy:
-     - `EXACT_MATCH` -> `AUTO_SETTLED` (`RULE_EXACT_3WAY_MATCH`)
-     - `FX_ROUNDING` with `bps <= 5.0`, `delta <= $50`, `conf >= 0.85` -> `AUTO_RECONCILED` (`RULE_FX_TOLERANCE_5BPS`)
-     - `TIMING_LAG` with `bps <= 0.5`, `lag <= 24h`, `conf >= 0.90` -> `AUTO_RECONCILED` (`RULE_T1_TIMING_WINDOW_24H`)
-     - `FEE_VARIANCE` with `delta <= $35`, `conf >= 0.92` -> `AUTO_RECONCILED` (`RULE_FEE_ACCRUAL_TOLERANCE_35USD`)
-     - Unmapped high-value orphans (`>= $100,000`) or invalid schemas -> `DEAD_LETTER`
-     - All remaining discrepancies (`DUPLICATE_ENTRY`, `CRITICAL_BREAK`, large fees, extended T+N lags, or low-confidence cases) -> `HITL_REQUIRED`
+   - Deterministic & confidence-gated routing:
+     - `FX_ROUNDING`: `bps <= 5.0`, `delta <= $50`, `conf >= 0.85` -> `AUTO_RECONCILED`
+     - `TIMING_LAG`: `bps <= 0.5`, `lag <= 24h`, `conf >= 0.90` -> `AUTO_RECONCILED`
+     - `FEE_VARIANCE`: `delta <= $35`, `conf >= 0.92` -> `AUTO_RECONCILED`
+     - Unmapped high-value orphans (`>= $100,000`) or DQ failures -> `DEAD_LETTER`
+     - Remaining breaks (`DUPLICATE_ENTRY`, `CRITICAL_BREAK`, large fees, extended T+N lags) -> `HITL_REQUIRED`
 
-## 2. Resilience & Replay Semantics
+---
 
-- **Idempotency**: Both batch ingestion (`rpa_batches.idempotency_key`) and bot execution (`rpa_bot_runs.run_idempotency_key`) prevent duplicate ledger postings under network retries.
-- **Circuit Breaker + Exponential Backoff**: After consecutive failures equal to `finops.rpa-worker.circuit-failure-threshold` (default `3`), the Java orchestrator opens the circuit for `circuit-open-cooldown-ms` (`20000 ms`) and routes failed dispatches to `DEAD_LETTER`.
-- **DLQ Replay**: Operators can replay either an individual exception (`POST /api/v1/exceptions/{id}/replay`) or an entire dead-lettered batch (`POST /api/v1/batches/{id}/replay-dlq`) once the worker recovers.
+## 2. LangGraph Multi-Agent Break Investigator & Policy RAG
+
+Triggered from the Workbench or `POST /api/v1/exceptions/{id}/investigate`:
+1. **`EvidenceCollectorAgent`**: Masks any PII in question/counterparty fields and runs OWASP prompt-injection checks (short-circuiting to `BLOCKED_BY_GUARDRAIL` on jailbreak/override attempts).
+2. **`PolicyRagAgent`**: Queries 4 Custodian SOP policy docs (`POL-SETTLE-01`, `POL-FX-02`, `POL-FEE-03`, `POL-DUP-04`) using Hybrid `BM25Okapi` + `TfidfVectorizer` cosine Reciprocal Rank Fusion (RRF).
+3. **`CriticGuardrailAgent`**: Validates Maker-Checker escalation (`amountDeltaUsd > $5,000` or `CRITICAL_BREAK`) and blocks auto-posting of duplicates (`NO_AUTO_POST_DUPLICATE`).
+4. **`SynthesisVerifierAgent`**: Produces grounded root-cause diagnosis (`offline-deterministic` or optional Anthropic Claude), scores lexical faithfulness against retrieved SOP excerpts, and persists trace/citations to PostgreSQL `agent_investigations`.
+
+---
+
+## 3. PyTorch Autoencoder & Drift Promotion Gate
+
+- **PyTorch Recon Autoencoder (`mlops_drift.py`)**: Unsupervised `Linear(13->24->6->24->13) + LayerNorm + SiLU` reconstructs normal matching pairs (`EXACT_MATCH`) and flags anomalous breaks by reconstruction MSE.
+- **Drift & Champion/Challenger Gate**: Monitors live feature distributions with Population Stability Index (`PSI > 0.20`) and two-sample Kolmogorov-Smirnov (`KS`), retrains a Challenger `HistGradientBoostingClassifier` when drift fires, and promotes only if Challenger holdout accuracy beats Champion on drifted data.
