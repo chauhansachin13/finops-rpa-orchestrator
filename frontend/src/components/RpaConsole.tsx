@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { CheckCircle2, Play, RotateCcw, UploadCloud, XCircle } from "lucide-react";
+import { useRef, useState } from "react";
+import { CheckCircle2, FileUp, Play, RotateCcw, UploadCloud, XCircle } from "lucide-react";
 import type { PipelineStep, RpaBatch } from "../types/finops";
 
 interface Props {
@@ -8,6 +8,7 @@ interface Props {
   busy: boolean;
   onSimulateAndRun: (count: number, sourceSystem: string) => Promise<void>;
   onIngestCustom: (rawJson: string, sourceSystem: string) => Promise<void>;
+  onUploadCsv: (file: File, sourceSystem: string) => Promise<void>;
   onRunBatch: (batchId: number) => Promise<void>;
   onReplayBatch: (batchId: number) => Promise<void>;
   onInspectBatch: (batchId: number) => Promise<void>;
@@ -46,6 +47,7 @@ export function RpaConsole({
   busy,
   onSimulateAndRun,
   onIngestCustom,
+  onUploadCsv,
   onRunBatch,
   onReplayBatch,
   onInspectBatch,
@@ -54,6 +56,7 @@ export function RpaConsole({
   const [feedCount, setFeedCount] = useState(14);
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customJson, setCustomJson] = useState(SAMPLE_FEED_JSON);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.2rem" }}>
@@ -104,6 +107,28 @@ export function RpaConsole({
             >
               <UploadCloud size={15} />
               {showCustomForm ? "Hide JSON Upload" : "Upload Custom JSON"}
+            </button>
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  void onUploadCsv(file, sourceSystem);
+                  e.target.value = "";
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-emerald"
+              disabled={busy}
+              onClick={() => csvInputRef.current?.click()}
+            >
+              <FileUp size={15} />
+              Upload CSV Statement
             </button>
           </div>
         </div>

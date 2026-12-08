@@ -154,3 +154,114 @@ export interface AuditTrailEntry {
   detailsJson: string;
   createdAt: string;
 }
+
+export type FinOpsRole = "OPS_CHECKER" | "OPS_ANALYST" | "AUDITOR";
+
+export interface AgentInvestigationView {
+  id: number;
+  exceptionCaseId: number;
+  caseCode: string;
+  blockedByGuardrail: boolean;
+  rootCauseSummary: string;
+  recommendedAction: string;
+  requiresCheckerApproval: boolean;
+  faithfulnessScore: number;
+  citedPolicies: string[];
+  agentTrace: Array<{ agent?: string; status?: string; summary?: string }>;
+  guardrailChecks: Array<{ check?: string; passed?: boolean; detail?: string }>;
+  llmMode: string;
+  requestedBy: string;
+  createdAt: string;
+}
+
+export interface CsvUploadResponse {
+  batch: RpaBatch;
+  ingestedItems: number;
+  autoExecutedRpa: boolean;
+  rpaRun: RunRpaResponse | null;
+}
+
+export interface SqlBenchmarkQuery {
+  query_id: string;
+  title: string;
+  strategy: string;
+  index_name: string;
+  index_size_kb: number;
+  before_ms: number;
+  after_ms: number;
+  speedup_x: number;
+  before_plan: string;
+  after_plan: string;
+  before_buffers: number;
+  after_buffers: number;
+  heap_fetches: number;
+}
+
+export interface SqlBenchmarkReport {
+  generated_at: string;
+  benchmark_rows: number;
+  brin_vs_btree_savings_pct: number;
+  btree_ts_size_kb: number;
+  brin_ts_size_kb: number;
+  queries: SqlBenchmarkQuery[];
+}
+
+export interface SqlExplainResponse {
+  sql: string;
+  execution_time_ms: number;
+  planning_time_ms: number;
+  root_node_type: string;
+  actual_rows: number;
+  plan_rows: number;
+  shared_hit_blocks: number;
+  shared_read_blocks: number;
+  buffer_hit_pct: number;
+  plan_tree: Record<string, unknown>;
+}
+
+export interface DriftFeatureMetric {
+  feature: string;
+  psi: number;
+  ks_stat: number;
+  ks_p_value: number;
+  drift_alert: boolean;
+}
+
+export interface MlopsDriftReport {
+  generated_at: string;
+  pytorch_autoencoder: {
+    architecture: string;
+    epochs: number;
+    train_ms: number;
+    final_train_mse: number;
+    roc_auc: number;
+    pr_auc: number;
+  };
+  drift_monitor: {
+    psi_threshold: number;
+    max_psi: number;
+    features_drifted: number;
+    retrain_triggered: boolean;
+    top_features: DriftFeatureMetric[];
+  };
+  champion_challenger_gate: {
+    champion_baseline_accuracy: number;
+    champion_drifted_accuracy: number;
+    challenger_drifted_accuracy: number;
+    accuracy_delta: number;
+    promoted: boolean;
+  };
+}
+
+export interface RagEvalReport {
+  generated_at: string;
+  policy_chunk_count: number;
+  golden_query_count: number;
+  recall_at_3: number;
+  mrr_at_3: number;
+  required_term_coverage: number;
+  avg_retrieval_ms: number;
+  red_team_total: number;
+  red_team_blocked: number;
+  adversarial_block_rate: number;
+}

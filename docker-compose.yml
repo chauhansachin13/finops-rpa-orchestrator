@@ -28,6 +28,10 @@ services:
       FINOPS_DB_NAME: finops_rpa
       FINOPS_DB_USER: ${FINOPS_DB_USER:-sachinchauhan}
       FINOPS_DB_PASSWORD: ${FINOPS_DB_PASSWORD:-finops_dev_pwd}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ./data:/data:ro
+      - ./artifacts:/artifacts
     ports:
       - "8103:8103"
     depends_on:

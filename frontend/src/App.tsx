@@ -1,35 +1,48 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Bot,
+  BrainCircuit,
+  Database,
   FileSpreadsheet,
   GitCompareArrows,
   RefreshCw,
   ScrollText,
+  ShieldCheck,
 } from "lucide-react";
 import { apiClient } from "./api/client";
 import { AuditTrailViewer } from "./components/AuditTrailViewer";
 import { ExceptionDetailDrawer } from "./components/ExceptionDetailDrawer";
 import { ExceptionQueue } from "./components/ExceptionQueue";
 import { KpiHeader } from "./components/KpiHeader";
+import { MlopsAndRagView } from "./components/MlopsAndRagView";
 import { RpaConsole } from "./components/RpaConsole";
+import { SqlTuningLab } from "./components/SqlTuningLab";
 import type {
   AuditTrailEntry,
   ExceptionCaseView,
+  FinOpsRole,
   LedgerEntry,
+  MlopsDriftReport,
   PipelineStep,
+  RagEvalReport,
   RoiAnalytics,
   RpaBatch,
+  SqlBenchmarkReport,
 } from "./types/finops";
 
-type TabId = "console" | "exceptions" | "ledger" | "audit";
+type TabId = "console" | "exceptions" | "ledger" | "sql" | "mlops" | "audit";
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("console");
+  const [role, setRole] = useState<FinOpsRole>("OPS_CHECKER");
   const [analytics, setAnalytics] = useState<RoiAnalytics | null>(null);
   const [batches, setBatches] = useState<RpaBatch[]>([]);
   const [exceptions, setExceptions] = useState<ExceptionCaseView[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditTrailEntry[]>([]);
+  const [sqlBenchmarks, setSqlBenchmarks] = useState<SqlBenchmarkReport | null>(null);
+  const [mlopsDrift, setMlopsDrift] = useState<MlopsDriftReport | null>(null);
+  const [ragEval, setRagEval] = useState<RagEvalReport | null>(null);
   const [latestSteps, setLatestSteps] = useState<PipelineStep[]>([]);
   const [selectedException, setSelectedException] = useState<ExceptionCaseView | null>(null);
 
@@ -43,7 +56,7 @@ export function App() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [roiData, batchData, excData, ledgerData, auditData] = await Promise.all([
+      const [roiData, batchData, excData, ledgerData, auditData, sqlData, mlopsData, ragData] = await Promise.all([
         apiClient.getRoiAnalytics(),
         apiClient.listBatches(),
         apiClient.listExceptions({
@@ -53,12 +66,18 @@ export function App() {
         }),
         apiClient.listLedger(),
         apiClient.listAudit(auditEntityFilter || undefined),
+        apiClient.getSqlBenchmarks().catch(() => null),
+        apiClient.getMlopsDrift().catch(() => null),
+        apiClient.getRagEval().catch(() => null),
       ]);
       setAnalytics(roiData);
       setBatches(batchData);
       setExceptions(excData);
       setLedger(ledgerData);
       setAuditEvents(auditData);
+      if (sqlData) setSqlBenchmarks(sqlData);
+      if (mlopsData) setMlopsDrift(mlopsData);
+      if (ragData) setRagEval(ragData);
     } catch (err) {
       setBanner({
         type: "error",
@@ -112,6 +131,26 @@ export function App() {
       await loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err instanceof Error ? err.message : "Invalid JSON or ingest failure" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUploadCsv = async (file: File, sourceSystem: string) => {
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await apiClient.uploadCsvBatch(file, sourceSystem, true);
+      if (res.rpaRun) {
+        setLatestSteps(res.rpaRun.pipelineSteps);
+      }
+      setBanner({
+        type: res.rpaRun?.deadLettered ? "error" : "info",
+        text: `CSV ${file.name} (${res.ingestedItems} rows) reconciled in ${res.batch.batchCode}: ${res.batch.stpRatePct}% STP.`,
+      });
+      await loadAll();
+    } catch (err) {
+      setBanner({ type: "error", text: err instanceof Error ? err.message : "CSV upload failed" });
     } finally {
       setBusy(false);
     }
@@ -208,7 +247,25 @@ export function App() {
             </p>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", color: "#94a3b8" }}>
+            <ShieldCheck size={15} color="#34d399" />
+            Role:
+            <select
+              className="select"
+              value={role}
+              aria-label="FinOps RBAC Role"
+              onChange={(e) => {
+                const next = e.target.value as FinOpsRole;
+                setRole(next);
+                apiClient.setRole(next);
+              }}
+            >
+              <option value="OPS_CHECKER">OPS_CHECKER (Maker+Checker)</option>
+              <option value="OPS_ANALYST">OPS_ANALYST (&le;$5k Maker)</option>
+              <option value="AUDITOR">AUDITOR (Read-Only)</option>
+            </select>
+          </label>
           <span className="badge badge-cyan mono">Java :8083</span>
           <span className="badge badge-indigo mono">Py-ML :8103</span>
           <span className="badge badge-emerald mono">PG16 finops_rpa</span>
@@ -267,6 +324,20 @@ export function App() {
             </button>
             <button
               type="button"
+              className={`tab-btn ${activeTab === "sql" ? "active" : ""}`}
+              onClick={() => setActiveTab("sql")}
+            >
+              <Database size={16} /> SQL Tuning Lab
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === "mlops" ? "active" : ""}`}
+              onClick={() => setActiveTab("mlops")}
+            >
+              <BrainCircuit size={16} /> AI &amp; MLOps Guardrails
+            </button>
+            <button
+              type="button"
               className={`tab-btn ${activeTab === "audit" ? "active" : ""}`}
               onClick={() => setActiveTab("audit")}
             >
@@ -282,6 +353,7 @@ export function App() {
             busy={busy}
             onSimulateAndRun={handleSimulateAndRun}
             onIngestCustom={handleIngestCustom}
+            onUploadCsv={handleUploadCsv}
             onRunBatch={handleRunBatch}
             onReplayBatch={handleReplayBatch}
             onInspectBatch={handleInspectBatch}
@@ -352,6 +424,10 @@ export function App() {
             </div>
           </div>
         )}
+
+        {activeTab === "sql" && <SqlTuningLab benchmarks={sqlBenchmarks} />}
+
+        {activeTab === "mlops" && <MlopsAndRagView mlops={mlopsDrift} ragEval={ragEval} />}
 
         {activeTab === "audit" && (
           <AuditTrailViewer
