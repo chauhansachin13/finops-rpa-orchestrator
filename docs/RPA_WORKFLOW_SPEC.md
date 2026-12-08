@@ -1,4 +1,4 @@
-# RPA Workflow, Agentic Policy-RAG & MLOps Specification (v2.0)
+# RPA Workflow, Policy-RAG & MLOps Specification (v2.0)
 
 ## 1. Six-Stage RPA + Data Governance Pipeline
 
@@ -24,17 +24,17 @@ Every batch submitted via JSON, simulated generator, or multipart CSV (`POST /ap
 
 ---
 
-## 2. LangGraph Multi-Agent Break Investigator & Policy RAG
+## 2. LangGraph Rule-Based Break Investigator & Policy RAG
 
-Triggered from the Workbench or `POST /api/v1/exceptions/{id}/investigate`:
-1. **`EvidenceCollectorAgent`**: Masks any PII in question/counterparty fields and runs OWASP prompt-injection checks (short-circuiting to `BLOCKED_BY_GUARDRAIL` on jailbreak/override attempts).
+Triggered from the Workbench or `POST /api/v1/exceptions/{id}/investigate`. Four fixed steps run in order; each is a rule-based Python function, and no LLM is called:
+1. **`EvidenceCollectorAgent`**: Masks any PII in question/counterparty fields and runs a 5-pattern regex prompt-injection check (short-circuiting to `BLOCKED_BY_GUARDRAIL` on jailbreak/override attempts).
 2. **`PolicyRagAgent`**: Queries 4 Custodian SOP policy docs (`POL-SETTLE-01`, `POL-FX-02`, `POL-FEE-03`, `POL-DUP-04`) using Hybrid `BM25Okapi` + `TfidfVectorizer` cosine Reciprocal Rank Fusion (RRF).
 3. **`CriticGuardrailAgent`**: Validates Maker-Checker escalation (`amountDeltaUsd > $5,000` or `CRITICAL_BREAK`) and blocks auto-posting of duplicates (`NO_AUTO_POST_DUPLICATE`).
-4. **`SynthesisVerifierAgent`**: Produces grounded root-cause diagnosis (`offline-deterministic` or optional Anthropic Claude), scores lexical faithfulness against retrieved SOP excerpts, and persists trace/citations to PostgreSQL `agent_investigations`.
+4. **`SynthesisVerifierAgent`**: Fills a root-cause summary template from the evidence and retrieved policy text (no LLM call), scores lexical faithfulness against retrieved SOP excerpts, and persists trace/citations to PostgreSQL `agent_investigations`.
 
 ---
 
 ## 3. PyTorch Autoencoder & Drift Promotion Gate
 
 - **PyTorch Recon Autoencoder (`mlops_drift.py`)**: Unsupervised `Linear(13->24->6->24->13) + LayerNorm + SiLU` reconstructs normal matching pairs (`EXACT_MATCH`) and flags anomalous breaks by reconstruction MSE.
-- **Drift & Champion/Challenger Gate**: Monitors live feature distributions with Population Stability Index (`PSI > 0.20`) and two-sample Kolmogorov-Smirnov (`KS`), retrains a Challenger `HistGradientBoostingClassifier` when drift fires, and promotes only if Challenger holdout accuracy beats Champion on drifted data.
+- **Drift & Champion/Challenger Gate**: Compares the training data with a simulated stressed batch using Population Stability Index (`PSI > 0.20`) and two-sample Kolmogorov-Smirnov (`KS`), retrains a Challenger `HistGradientBoostingClassifier` when drift fires, and promotes only if Challenger holdout accuracy beats Champion on drifted data.

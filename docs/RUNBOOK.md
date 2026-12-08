@@ -19,10 +19,7 @@ pip install -r requirements.txt
 python rpa_cli.py --mode full-eval
 uvicorn app.main:app --host 0.0.0.0 --port 8103
 ```
-Optional LLM synthesis key (default is `offline-deterministic`):
-```bash
-export ANTHROPIC_API_KEY="sk-ant-..."
-```
+No LLM key is needed: the investigator never calls an LLM (an `ANTHROPIC_API_KEY` only changes the reported `llm_mode` label).
 
 ### Step 3: Java 21 Spring Boot Middle Tier (`:8083`)
 ```bash
@@ -71,7 +68,7 @@ Tear down resource group cleanly when finished:
 ## 4. Incident & Control Playbooks
 
 ### Maker-Checker 403 Rejections (`FORBIDDEN_MAKER_CHECKER`)
-- Verify the active `X-FinOps-Role` header in the UI topbar or curl request:
+- Verify the active `X-FinOps-Role` header in the UI topbar or curl request (there is no login: the header is trusted as sent, and a missing header counts as `OPS_CHECKER`):
   - `AUDITOR`: Read-only access; writes return HTTP `403`.
   - `OPS_ANALYST`: Allowed on low-value breaks (`<= $5,000`) and non-critical categories; blocked on `> $5,000` or `CRITICAL_BREAK`.
   - `OPS_CHECKER` / `ADMIN`: Authorized for high-value resolution, DLQ replays, and circuit-breaker resets.
