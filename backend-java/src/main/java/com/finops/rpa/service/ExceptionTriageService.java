@@ -1,16 +1,24 @@
 package com.finops.rpa.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finops.rpa.client.RpaWorkerClient;
+import com.finops.rpa.domain.AgentInvestigation;
 import com.finops.rpa.domain.ExceptionCase;
 import com.finops.rpa.domain.ExternalFeedItem;
 import com.finops.rpa.domain.LedgerEntry;
 import com.finops.rpa.domain.RpaBatch;
+import com.finops.rpa.dto.ApiDtos.AgentInvestigationView;
 import com.finops.rpa.dto.ApiDtos.ExceptionCaseView;
+import com.finops.rpa.dto.ApiDtos.InvestigateExceptionRequest;
 import com.finops.rpa.dto.ApiDtos.ResolveExceptionRequest;
 import com.finops.rpa.dto.WorkerDtos.WorkerClassifyRequest;
 import com.finops.rpa.dto.WorkerDtos.WorkerClassifyResponse;
 import com.finops.rpa.dto.WorkerDtos.WorkerFeedItem;
+import com.finops.rpa.dto.WorkerDtos.WorkerInvestigateRequest;
+import com.finops.rpa.dto.WorkerDtos.WorkerInvestigateResponse;
 import com.finops.rpa.dto.WorkerDtos.WorkerLedgerContext;
+import com.finops.rpa.repository.AgentInvestigationRepository;
 import com.finops.rpa.repository.ExceptionCaseRepository;
 import com.finops.rpa.repository.ExternalFeedItemRepository;
 import com.finops.rpa.repository.LedgerEntryRepository;
@@ -19,9 +27,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,47 +45,61 @@ public class ExceptionTriageService {
     private final ExternalFeedItemRepository feedItemRepository;
     private final LedgerEntryRepository ledgerRepository;
     private final RpaBatchRepository batchRepository;
+    private final AgentInvestigationRepository investigationRepository;
+    private final AccessControlService accessControlService;
     private final RpaWorkerClient workerClient;
     private final AuditService auditService;
+    private final ObjectMapper objectMapper;
 
     public ExceptionTriageService(
             ExceptionCaseRepository exceptionRepository,
             ExternalFeedItemRepository feedItemRepository,
             LedgerEntryRepository ledgerRepository,
             RpaBatchRepository batchRepository,
+            AgentInvestigationRepository investigationRepository,
+            AccessControlService accessControlService,
             RpaWorkerClient workerClient,
-            AuditService auditService
+            AuditService auditService,
+            ObjectMapper objectMapper
     ) {
         this.exceptionRepository = exceptionRepository;
         this.feedItemRepository = feedItemRepository;
         this.ledgerRepository = ledgerRepository;
         this.batchRepository = batchRepository;
+        this.investigationRepository = investigationRepository;
+        this.accessControlService = accessControlService;
         this.workerClient = workerClient;
         this.auditService = auditService;
+        this.objectMapper = objectMapper;
     }
 
     public List<ExceptionCaseView> listExceptions(String resolutionMode, String category, String severity) {
-        return exceptionRepository.findAllByOrderBySlaDeadlineAsc().stream()
+        List<ExceptionCase> filtered = exceptionRepository.findAllByOrderBySlaDeadlineAsc().stream()
                 .filter(e -> resolutionMode == null || resolutionMode.isBlank()
                         || e.getResolutionMode().equalsIgnoreCase(resolutionMode))
                 .filter(e -> category == null || category.isBlank()
                         || e.getPredictedCategory().equalsIgnoreCase(category))
                 .filter(e -> severity == null || severity.isBlank()
                         || e.getSeverity().equalsIgnoreCase(severity))
-                .map(this::toView)
                 .toList();
+        return toViews(filtered);
     }
 
     public List<ExceptionCaseView> listExceptionsForBatch(Long batchId) {
-        return exceptionRepository.findByBatchIdOrderBySlaDeadlineAsc(batchId).stream()
-                .map(this::toView)
-                .toList();
+        return toViews(exceptionRepository.findByBatchIdOrderBySlaDeadlineAsc(batchId));
     }
 
     @Transactional
     public ExceptionCaseView resolveException(Long exceptionId, ResolveExceptionRequest request) {
+        return resolveException(exceptionId, request, "OPS_CHECKER");
+    }
+
+    @Transactional
+    public ExceptionCaseView resolveException(Long exceptionId, ResolveExceptionRequest request, String role) {
         ExceptionCase ec = exceptionRepository.findById(exceptionId)
                 .orElseThrow(() -> new IllegalArgumentException("ExceptionCase not found: " + exceptionId));
+
+        accessControlService.enforceExceptionResolutionAccess(role, ec.getAmountDeltaUsd(), ec.getPredictedCategory());
 
         if (request.expectedVersion() != null && !Objects.equals(request.expectedVersion(), ec.getVersion())) {
             throw new ObjectOptimisticLockingFailureException(ExceptionCase.class, exceptionId);
@@ -171,7 +197,7 @@ public class ExceptionTriageService {
                                 fi.getFeedTimestamp(),
                                 ledgerCtx,
                                 1,
-                                0.04
+                                lookupCounterpartyBreakRate(fi.getCounterparty())
                         )
                 )
         ).payload();
@@ -237,16 +263,138 @@ public class ExceptionTriageService {
             double stp = ((double) resolvedOrAuto / total) * 100.0;
             batch.setStpRatePct(BigDecimal.valueOf(stp).setScale(2, RoundingMode.HALF_UP));
         }
-        batch.setStatus(openHitl == 0 && dlq == 0 ? "COMPLETED" : (dlq > 0 ? "PARTIAL_EXCEPTION" : "PARTIAL_EXCEPTION"));
+        batch.setStatus(openHitl == 0 && dlq == 0
+                ? "COMPLETED"
+                : (openHitl == 0 ? "DEAD_LETTER" : "PARTIAL_EXCEPTION"));
         batchRepository.save(batch);
     }
 
+    @Transactional
+    public AgentInvestigationView investigateWithAgent(
+            Long exceptionId,
+            InvestigateExceptionRequest request,
+            String role
+    ) {
+        accessControlService.requireWriteAccess(role, "LangGraph AI break investigation");
+
+        ExceptionCase ec = exceptionRepository.findById(exceptionId)
+                .orElseThrow(() -> new IllegalArgumentException("ExceptionCase not found: " + exceptionId));
+        ExternalFeedItem fi = feedItemRepository.findById(ec.getExternalFeedItemId())
+                .orElseThrow(() -> new IllegalStateException("FeedItem missing for exception " + exceptionId));
+
+        LedgerEntry matchedLedger = null;
+        if (ec.getLedgerEntryId() != null) {
+            matchedLedger = ledgerRepository.findById(ec.getLedgerEntryId()).orElse(null);
+        } else if (fi.getExpectedLedgerRef() != null) {
+            matchedLedger = ledgerRepository.findByLedgerRef(fi.getExpectedLedgerRef()).orElse(null);
+        }
+
+        String actor = (request != null && request.requestedBy() != null && !request.requestedBy().isBlank())
+                ? request.requestedBy().trim()
+                : "ops-workbench";
+        String question = (request != null && request.question() != null) ? request.question().trim() : "";
+
+        WorkerInvestigateResponse resp = workerClient.investigateException(
+                new WorkerInvestigateRequest(
+                        ec.getCaseCode(),
+                        ec.getPredictedCategory(),
+                        ec.getMlConfidence().doubleValue(),
+                        ec.getAmountDeltaUsd().doubleValue(),
+                        ec.getBpsVariance().doubleValue(),
+                        ec.getDateLagHours().doubleValue(),
+                        fi.getCounterparty(),
+                        fi.getRail(),
+                        fi.getCurrency(),
+                        fi.getAmount().doubleValue(),
+                        matchedLedger != null ? matchedLedger.getAmount().doubleValue() : null,
+                        lookupCounterpartyBreakRate(fi.getCounterparty()),
+                        1,
+                        ec.getResolutionMode(),
+                        question,
+                        actor
+                )
+        ).payload();
+
+        AgentInvestigation entity = new AgentInvestigation();
+        entity.setExceptionCaseId(exceptionId);
+        entity.setCaseCode(ec.getCaseCode());
+        entity.setRootCauseSummary(resp.rootCauseSummary());
+        entity.setRecommendedAction(resp.blockedByGuardrail() ? "BLOCKED_BY_GUARDRAIL" : resp.recommendedAction());
+        entity.setRequiresCheckerApproval(resp.requiresCheckerApproval());
+        entity.setFaithfulnessScore(BigDecimal.valueOf(resp.faithfulnessScore()).setScale(4, RoundingMode.HALF_UP));
+        entity.setCitedPolicies(String.join(",", resp.citedPolicies()));
+        entity.setAgentTraceJson(serializeSafely(resp.agentTrace()));
+        entity.setGuardrailChecksJson(serializeSafely(resp.guardrailChecks()));
+        entity.setLlmMode(resp.llmMode());
+        entity.setRequestedBy(actor);
+        entity = investigationRepository.save(entity);
+
+        auditService.record(
+                "AGENT_INVESTIGATION",
+                ec.getCaseCode(),
+                resp.blockedByGuardrail() ? "AGENT_GUARDRAIL_BLOCKED" : "LANGGRAPH_DIAGNOSIS_COMPLETED",
+                actor,
+                ec.getResolutionMode(),
+                entity.getRecommendedAction(),
+                Map.of(
+                        "faithfulnessScore", resp.faithfulnessScore(),
+                        "citedPolicies", resp.citedPolicies(),
+                        "requiresCheckerApproval", resp.requiresCheckerApproval(),
+                        "blockedByGuardrail", resp.blockedByGuardrail()
+                )
+        );
+
+        return toInvestigationView(entity, resp.blockedByGuardrail());
+    }
+
+    public List<AgentInvestigationView> listInvestigations(Long exceptionId) {
+        return investigationRepository.findByExceptionCaseIdOrderByCreatedAtDesc(exceptionId).stream()
+                .map(inv -> toInvestigationView(inv, "BLOCKED_BY_GUARDRAIL".equals(inv.getRecommendedAction())))
+                .toList();
+    }
+
+    public List<ExceptionCaseView> toViews(List<ExceptionCase> cases) {
+        if (cases.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> batchIds = new HashSet<>();
+        Set<Long> feedIds = new HashSet<>();
+        Set<Long> ledgerIds = new HashSet<>();
+        for (ExceptionCase ec : cases) {
+            batchIds.add(ec.getBatchId());
+            feedIds.add(ec.getExternalFeedItemId());
+            if (ec.getLedgerEntryId() != null) {
+                ledgerIds.add(ec.getLedgerEntryId());
+            }
+        }
+        Map<Long, RpaBatch> batchMap = new HashMap<>();
+        batchRepository.findAllById(batchIds).forEach(b -> batchMap.put(b.getId(), b));
+        Map<Long, ExternalFeedItem> feedMap = new HashMap<>();
+        feedItemRepository.findAllById(feedIds).forEach(f -> feedMap.put(f.getId(), f));
+        Map<Long, LedgerEntry> ledgerMap = new HashMap<>();
+        if (!ledgerIds.isEmpty()) {
+            ledgerRepository.findAllById(ledgerIds).forEach(l -> ledgerMap.put(l.getId(), l));
+        }
+        return cases.stream()
+                .map(ec -> buildView(
+                        ec,
+                        batchMap.get(ec.getBatchId()),
+                        feedMap.get(ec.getExternalFeedItemId()),
+                        ec.getLedgerEntryId() != null ? ledgerMap.get(ec.getLedgerEntryId()) : null
+                ))
+                .toList();
+    }
+
     public ExceptionCaseView toView(ExceptionCase ec) {
-        RpaBatch batch = batchRepository.findById(ec.getBatchId()).orElse(null);
-        ExternalFeedItem feedItem = feedItemRepository.findById(ec.getExternalFeedItemId()).orElse(null);
-        LedgerEntry ledger = ec.getLedgerEntryId() != null
-                ? ledgerRepository.findById(ec.getLedgerEntryId()).orElse(null)
-                : null;
+        return toViews(List.of(ec)).get(0);
+    }
+
+    private ExceptionCaseView buildView(
+            ExceptionCase ec,
+            RpaBatch batch,
+            ExternalFeedItem feedItem,
+            LedgerEntry ledger
+    ) {
 
         long minsToSla = Duration.between(Instant.now(), ec.getSlaDeadline()).toMinutes();
         String riskTier;
@@ -285,5 +433,66 @@ public class ExceptionTriageService {
                 feedItem,
                 ledger
         );
+    }
+
+    private double lookupCounterpartyBreakRate(String counterparty) {
+        if (counterparty == null || counterparty.isBlank()) {
+            return 0.04;
+        }
+        for (Object[] row : feedItemRepository.summarizeCounterpartyBreakRates()) {
+            String cp = (String) row[0];
+            if (counterparty.equalsIgnoreCase(cp)) {
+                long totalCount = ((Number) row[1]).longValue();
+                long breakCount = row[2] != null ? ((Number) row[2]).longValue() : 0L;
+                if (totalCount > 0) {
+                    return Math.round(((double) breakCount / totalCount) * 10000.0) / 10000.0;
+                }
+            }
+        }
+        return 0.04;
+    }
+
+    private AgentInvestigationView toInvestigationView(AgentInvestigation inv, boolean blocked) {
+        List<String> policies = (inv.getCitedPolicies() == null || inv.getCitedPolicies().isBlank())
+                ? List.of()
+                : Arrays.stream(inv.getCitedPolicies().split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .toList();
+        return new AgentInvestigationView(
+                inv.getId(),
+                inv.getExceptionCaseId(),
+                inv.getCaseCode(),
+                blocked,
+                inv.getRootCauseSummary(),
+                inv.getRecommendedAction(),
+                inv.isRequiresCheckerApproval(),
+                inv.getFaithfulnessScore(),
+                policies,
+                deserializeListMap(inv.getAgentTraceJson()),
+                deserializeListMap(inv.getGuardrailChecksJson()),
+                inv.getLlmMode(),
+                inv.getRequestedBy(),
+                inv.getCreatedAt()
+        );
+    }
+
+    private String serializeSafely(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception ex) {
+            return "[]";
+        }
+    }
+
+    private List<Map<String, Object>> deserializeListMap(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(rawJson, new TypeReference<>() {});
+        } catch (Exception ex) {
+            return List.of();
+        }
     }
 }

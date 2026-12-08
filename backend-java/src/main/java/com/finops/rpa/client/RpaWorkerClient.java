@@ -4,10 +4,13 @@ import com.finops.rpa.config.AppProperties;
 import com.finops.rpa.dto.ApiDtos.CircuitBreakerStatusDto;
 import com.finops.rpa.dto.WorkerDtos.WorkerClassifyRequest;
 import com.finops.rpa.dto.WorkerDtos.WorkerClassifyResponse;
+import com.finops.rpa.dto.WorkerDtos.WorkerInvestigateRequest;
+import com.finops.rpa.dto.WorkerDtos.WorkerInvestigateResponse;
 import com.finops.rpa.dto.WorkerDtos.WorkerProcessBatchRequest;
 import com.finops.rpa.dto.WorkerDtos.WorkerProcessBatchResponse;
 import com.finops.rpa.dto.WorkerDtos.WorkerSimulateRequest;
 import com.finops.rpa.dto.WorkerDtos.WorkerSimulateResponse;
+import com.finops.rpa.dto.WorkerDtos.WorkerSqlExplainRequest;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -82,6 +85,47 @@ public class RpaWorkerClient {
                         .retrieve()
                         .body(WorkerSimulateResponse.class)
         );
+    }
+
+    public ExecutionOutcome<WorkerInvestigateResponse> investigateException(WorkerInvestigateRequest request) {
+        return executeWithRetryAndCircuitBreaker("agent-investigate", () ->
+                restClient.post()
+                        .uri("/agent/investigate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(request)
+                        .retrieve()
+                        .body(WorkerInvestigateResponse.class)
+        );
+    }
+
+    public Map<String, Object> fetchSqlBenchmarks() {
+        return restClient.get()
+                .uri("/sql/benchmarks")
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+    }
+
+    public Map<String, Object> explainSql(String sql) {
+        return restClient.post()
+                .uri("/sql/explain")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new WorkerSqlExplainRequest(sql))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+    }
+
+    public Map<String, Object> fetchMlopsDrift() {
+        return restClient.get()
+                .uri("/mlops/drift")
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+    }
+
+    public Map<String, Object> fetchRagEval() {
+        return restClient.get()
+                .uri("/rag/eval")
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
     }
 
     public Map<String, Object> fetchWorkerHealth() {

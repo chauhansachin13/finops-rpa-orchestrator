@@ -1,6 +1,7 @@
 package com.finops.rpa.controller;
 
 import com.finops.rpa.client.RpaWorkerClient.RpaWorkerUnavailableException;
+import com.finops.rpa.service.AccessControlService.ForbiddenRoleException;
 import java.time.Instant;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -9,9 +10,20 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ForbiddenRoleException.class)
+    public ResponseEntity<Map<String, Object>> handleForbidden(ForbiddenRoleException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                "timestamp", Instant.now().toString(),
+                "error", "FORBIDDEN_MAKER_CHECKER",
+                "message", ex.getMessage()
+        ));
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(IllegalArgumentException ex) {
@@ -61,6 +73,24 @@ public class GlobalExceptionHandler {
                 "timestamp", Instant.now().toString(),
                 "error", "VALIDATION_ERROR",
                 "message", detail
+        ));
+    }
+
+    @ExceptionHandler(HttpClientErrorException.class)
+    public ResponseEntity<Map<String, Object>> handleDownstreamClientError(HttpClientErrorException ex) {
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of(
+                "timestamp", Instant.now().toString(),
+                "error", "DOWNSTREAM_VALIDATION_ERROR",
+                "message", ex.getResponseBodyAsString()
+        ));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleMaxUpload(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of(
+                "timestamp", Instant.now().toString(),
+                "error", "FILE_TOO_LARGE",
+                "message", "Uploaded CSV exceeds maximum size limit"
         ));
     }
 }

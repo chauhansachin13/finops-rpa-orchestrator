@@ -114,4 +114,41 @@ public final class WorkerDtos {
             @JsonProperty("source_system") String sourceSystem,
             @JsonProperty("items") List<WorkerFeedItem> items
     ) {}
+
+    public record WorkerInvestigateRequest(
+            @JsonProperty("case_code") String caseCode,
+            @JsonProperty("predicted_category") String predictedCategory,
+            @JsonProperty("ml_confidence") double mlConfidence,
+            @JsonProperty("amount_delta_usd") double amountDeltaUsd,
+            @JsonProperty("bps_variance") double bpsVariance,
+            @JsonProperty("date_lag_hours") double dateLagHours,
+            @JsonProperty("counterparty") String counterparty,
+            @JsonProperty("rail") String rail,
+            @JsonProperty("currency") String currency,
+            @JsonProperty("feed_amount") double feedAmount,
+            @JsonProperty("ledger_amount") Double ledgerAmount,
+            @JsonProperty("counterparty_hist_break_rate") double counterpartyHistBreakRate,
+            @JsonProperty("seen_duplicate_count") int seenDuplicateCount,
+            @JsonProperty("resolution_mode") String resolutionMode,
+            @JsonProperty("operator_question") String operatorQuestion,
+            @JsonProperty("requested_by") String requestedBy
+    ) {}
+
+    public record WorkerInvestigateResponse(
+            @JsonProperty("case_code") String caseCode,
+            @JsonProperty("blocked_by_guardrail") boolean blockedByGuardrail,
+            @JsonProperty("root_cause_summary") String rootCauseSummary,
+            @JsonProperty("recommended_action") String recommendedAction,
+            @JsonProperty("requires_checker_approval") boolean requiresCheckerApproval,
+            @JsonProperty("faithfulness_score") double faithfulnessScore,
+            @JsonProperty("cited_policies") List<String> citedPolicies,
+            @JsonProperty("evidence_snippets") List<Map<String, String>> evidenceSnippets,
+            @JsonProperty("agent_trace") List<Map<String, Object>> agentTrace,
+            @JsonProperty("guardrail_checks") List<Map<String, Object>> guardrailChecks,
+            @JsonProperty("llm_mode") String llmMode
+    ) {}
+
+    public record WorkerSqlExplainRequest(
+            @JsonProperty("sql") String sql
+    ) {}
 }

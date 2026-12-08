@@ -129,4 +129,37 @@ public final class ApiDtos {
             Map<String, Long> categoryBreakdown,
             CircuitBreakerStatusDto circuitBreaker
     ) {}
+
+    public record InvestigateExceptionRequest(
+            String question,
+            String requestedBy
+    ) {}
+
+    public record AgentInvestigationView(
+            Long id,
+            Long exceptionCaseId,
+            String caseCode,
+            boolean blockedByGuardrail,
+            String rootCauseSummary,
+            String recommendedAction,
+            boolean requiresCheckerApproval,
+            BigDecimal faithfulnessScore,
+            List<String> citedPolicies,
+            List<Map<String, Object>> agentTrace,
+            List<Map<String, Object>> guardrailChecks,
+            String llmMode,
+            String requestedBy,
+            Instant createdAt
+    ) {}
+
+    public record SqlExplainApiRequest(
+            @NotBlank String sql
+    ) {}
+
+    public record CsvUploadResponse(
+            RpaBatch batch,
+            int ingestedItems,
+            boolean autoExecutedRpa,
+            RunRpaResponse rpaRun
+    ) {}
 }

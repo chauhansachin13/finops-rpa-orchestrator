@@ -14,6 +14,7 @@ import com.finops.rpa.domain.RpaBotRun;
 import com.finops.rpa.dto.ApiDtos.BatchDetailResponse;
 import com.finops.rpa.dto.ApiDtos.BatchIngestRequest;
 import com.finops.rpa.dto.ApiDtos.BatchIngestResponse;
+import com.finops.rpa.dto.ApiDtos.CsvUploadResponse;
 import com.finops.rpa.dto.ApiDtos.ExceptionCaseView;
 import com.finops.rpa.dto.ApiDtos.FeedItemIngestDto;
 import com.finops.rpa.dto.ApiDtos.RunRpaResponse;
@@ -30,18 +31,24 @@ import com.finops.rpa.repository.ExternalFeedItemRepository;
 import com.finops.rpa.repository.LedgerEntryRepository;
 import com.finops.rpa.repository.RpaBatchRepository;
 import com.finops.rpa.repository.RpaBotRunRepository;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class BatchOrchestrationService {
@@ -173,6 +180,107 @@ public class BatchOrchestrationService {
     }
 
     @Transactional
+    public CsvUploadResponse ingestCsvBatch(
+            MultipartFile file,
+            String sourceSystem,
+            String idempotencyKey,
+            boolean autoRunRpa,
+            String actor
+    ) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalStateException("Uploaded CSV file is empty");
+        }
+        List<FeedItemIngestDto> items = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+            String headerLine = reader.readLine();
+            if (headerLine == null || headerLine.isBlank()) {
+                throw new IllegalStateException("CSV file is missing a header row");
+            }
+            List<String> headers = parseCsvLine(headerLine);
+            Map<String, Integer> colIdx = new HashMap<>();
+            for (int i = 0; i < headers.size(); i++) {
+                colIdx.put(headers.get(i).trim().toLowerCase(), i);
+            }
+
+            String line;
+            int rowNum = 1;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                rowNum++;
+                List<String> cols = parseCsvLine(line);
+                String feedRef = csvCol(cols, colIdx, "feed_ref", "feedref");
+                if (feedRef == null || feedRef.isBlank()) {
+                    feedRef = "CSV-ROW-" + rowNum + "-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+                }
+                String expectedLedgerRef = csvCol(cols, colIdx, "expected_ledger_ref", "expectedledgerref");
+                String accountId = firstNonBlank(csvCol(cols, colIdx, "account_id", "accountid"), null, "CUST-CSV-01");
+                String counterparty = firstNonBlank(csvCol(cols, colIdx, "counterparty", "cp"), null, "State Street Bank & Trust");
+                String rail = firstNonBlank(csvCol(cols, colIdx, "rail", "payment_rail"), null, "SWIFT_MT940");
+                String currency = firstNonBlank(csvCol(cols, colIdx, "currency", "ccy"), null, "USD").toUpperCase();
+                if (currency.length() != 3) {
+                    throw new IllegalStateException("Invalid 3-letter currency on CSV row " + rowNum + ": " + currency);
+                }
+                String amountRaw = csvCol(cols, colIdx, "amount", "amt");
+                if (amountRaw == null || amountRaw.isBlank()) {
+                    throw new IllegalStateException("Missing amount on CSV row " + rowNum);
+                }
+                BigDecimal amount = new BigDecimal(amountRaw.trim());
+                if (amount.compareTo(new BigDecimal("0.01")) < 0) {
+                    throw new IllegalStateException("Amount must be positive on CSV row " + rowNum);
+                }
+                String fxRaw = csvCol(cols, colIdx, "fx_rate_to_usd", "fxrate");
+                BigDecimal fxRate = (fxRaw != null && !fxRaw.isBlank()) ? new BigDecimal(fxRaw.trim()) : null;
+                String tsRaw = csvCol(cols, colIdx, "feed_timestamp", "feedtimestamp");
+                Instant ts = (tsRaw != null && !tsRaw.isBlank()) ? Instant.parse(tsRaw.trim()) : Instant.now();
+                String profile = firstNonBlank(csvCol(cols, colIdx, "discrepancy_profile", "profile"), null, "CSV_UPLOAD");
+
+                items.add(new FeedItemIngestDto(
+                        feedRef,
+                        (expectedLedgerRef != null && !expectedLedgerRef.isBlank()) ? expectedLedgerRef : null,
+                        accountId,
+                        counterparty,
+                        rail,
+                        currency,
+                        amount,
+                        fxRate,
+                        ts,
+                        profile
+                ));
+            }
+        } catch (IllegalStateException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to parse statement CSV: " + ex.getMessage());
+        }
+
+        if (items.isEmpty()) {
+            throw new IllegalStateException("CSV file contains zero data rows");
+        }
+
+        String srcSys = firstNonBlank(sourceSystem, null, "CUSTODY_CSV_UPLOAD");
+        String batchCode = "CSV-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        BatchIngestResponse ingest = ingestBatch(
+                new BatchIngestRequest(
+                        batchCode,
+                        idempotencyKey,
+                        srcSys,
+                        properties.sla().defaultBatchSlaMinutes(),
+                        firstNonBlank(actor, null, "csv-upload"),
+                        items
+                ),
+                idempotencyKey
+        );
+
+        RunRpaResponse runResp = autoRunRpa
+                ? runRpaOnBatch(ingest.batch().getId(), "run-csv-" + ingest.batch().getBatchCode(), false)
+                : null;
+        return new CsvUploadResponse(ingest.batch(), ingest.feedItems().size(), autoRunRpa, runResp);
+    }
+
+    @Transactional
     public RunRpaResponse simulateAndRun(SimulateBatchRequest request) {
         List<LedgerEntry> ledgerRows = ledgerRepository.findAllByOrderByValueDateDesc();
         List<WorkerLedgerContext> ledgerContexts = ledgerRows.stream()
@@ -262,8 +370,26 @@ public class BatchOrchestrationService {
             throw new IllegalStateException("Batch " + batch.getBatchCode() + " has no feed items to process");
         }
 
+        Set<String> expectedRefs = new HashSet<>();
+        for (ExternalFeedItem fi : feedItems) {
+            if (fi.getExpectedLedgerRef() != null && !fi.getExpectedLedgerRef().isBlank()) {
+                expectedRefs.add(fi.getExpectedLedgerRef());
+            }
+        }
         Map<String, LedgerEntry> ledgerCache = new HashMap<>();
-        ledgerRepository.findAll().forEach(l -> ledgerCache.put(l.getLedgerRef(), l));
+        if (!expectedRefs.isEmpty()) {
+            ledgerRepository.findByLedgerRefIn(expectedRefs).forEach(l -> ledgerCache.put(l.getLedgerRef(), l));
+        }
+
+        Map<String, Double> cpBreakRateMap = new HashMap<>();
+        for (Object[] row : feedItemRepository.summarizeCounterpartyBreakRates()) {
+            String cp = (String) row[0];
+            long totalCount = ((Number) row[1]).longValue();
+            long breakCount = row[2] != null ? ((Number) row[2]).longValue() : 0L;
+            if (cp != null && totalCount > 0) {
+                cpBreakRateMap.put(cp, Math.round(((double) breakCount / totalCount) * 10000.0) / 10000.0);
+            }
+        }
 
         Map<String, Long> refCounts = new HashMap<>();
         for (ExternalFeedItem fi : feedItems) {
@@ -305,7 +431,7 @@ public class BatchOrchestrationService {
                     fi.getFeedTimestamp(),
                     ledgerCtx,
                     refCounts.getOrDefault(dupKey, 1L).intValue(),
-                    0.04
+                    cpBreakRateMap.getOrDefault(fi.getCounterparty(), 0.04)
             ));
         }
 
@@ -338,6 +464,20 @@ public class BatchOrchestrationService {
             botRun.setPipelineTraceJson(serializeJson(workerResp.pipelineSteps()));
             botRun.setFinishedAt(finishedAt);
             botRunRepository.save(botRun);
+
+            if (forceReplay) {
+                List<ExceptionCase> priorCases = exceptionRepository.findByBatchIdOrderBySlaDeadlineAsc(batchId);
+                for (ExceptionCase prior : priorCases) {
+                    if ("HITL_REQUIRED".equals(prior.getResolutionMode())
+                            || "DEAD_LETTER".equals(prior.getResolutionMode())) {
+                        prior.setResolutionMode("SUPERSEDED_BY_REPLAY");
+                        prior.setResolvedBy("dlq-batch-replay");
+                        prior.setResolvedAt(finishedAt);
+                        prior.setResolutionNotes("Superseded by replay run " + runIdemKey);
+                        exceptionRepository.save(prior);
+                    }
+                }
+            }
 
             Map<String, ExternalFeedItem> itemByRef = new HashMap<>();
             feedItems.forEach(fi -> itemByRef.put(fi.getFeedRef(), fi));
@@ -402,7 +542,9 @@ public class BatchOrchestrationService {
             batch.setDlqCount(s.dlqCount());
             batch.setStpRatePct(BigDecimal.valueOf(s.stpRatePct()).setScale(2, RoundingMode.HALF_UP));
             batch.setCompletedAt(finishedAt);
-            batch.setStatus(s.hitlRequiredCount() == 0 && s.dlqCount() == 0 ? "COMPLETED" : "PARTIAL_EXCEPTION");
+            batch.setStatus(s.hitlRequiredCount() == 0 && s.dlqCount() == 0
+                    ? "COMPLETED"
+                    : (s.hitlRequiredCount() == 0 ? "DEAD_LETTER" : "PARTIAL_EXCEPTION"));
             batchRepository.save(batch);
 
             auditService.record(
@@ -515,5 +657,32 @@ public class BatchOrchestrationService {
             return second.trim();
         }
         return fallback;
+    }
+
+    private static String csvCol(List<String> cols, Map<String, Integer> colIdx, String primary, String alias) {
+        Integer idx = colIdx.getOrDefault(primary, colIdx.get(alias));
+        if (idx == null || idx < 0 || idx >= cols.size()) {
+            return null;
+        }
+        return cols.get(idx).trim();
+    }
+
+    private static List<String> parseCsvLine(String line) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean inQuotes = false;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (ch == '"') {
+                inQuotes = !inQuotes;
+            } else if (ch == ',' && !inQuotes) {
+                out.add(cur.toString());
+                cur.setLength(0);
+            } else {
+                cur.append(ch);
+            }
+        }
+        out.add(cur.toString());
+        return out;
     }
 }
