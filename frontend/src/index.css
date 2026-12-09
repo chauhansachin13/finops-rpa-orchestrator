@@ -692,3 +692,150 @@ tr:hover td {
   gap: 0.75rem;
   border: 1px solid var(--border-subtle);
 }
+
+/* PDF-Merge Style Center Dropzone & Simple Cards */
+.dropzone-card {
+  background: var(--card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 28px;
+  padding: 1.15rem;
+  box-shadow: var(--shadow-warm);
+}
+
+.dropzone-inner {
+  border: 2px dashed var(--border-strong);
+  border-radius: 22px;
+  background: var(--surface);
+  padding: 2.1rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.65rem;
+  transition: all 0.15s ease;
+}
+
+.dropzone-inner.dragging {
+  background: var(--lime-soft);
+  border-color: var(--ink);
+}
+
+.dropzone-icon-wrap {
+  width: 58px;
+  height: 58px;
+  border-radius: 20px;
+  background: var(--chip-yellow);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  margin-bottom: 0.2rem;
+}
+
+.dropzone-title {
+  margin: 0;
+  font-size: clamp(1.65rem, 3vw, 2.2rem);
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.dropzone-copy {
+  margin: 0;
+  max-width: 520px;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
+.btn-lg {
+  padding: 0.7rem 1.35rem;
+  font-size: 0.9rem;
+}
+
+.text-link-btn {
+  margin-top: 0.35rem;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.text-link-btn:hover {
+  color: var(--ink);
+}
+
+.simple-summary-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.simple-stat {
+  border-radius: 22px;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.simple-stat-green { background: var(--chip-green); }
+.simple-stat-amber { background: var(--chip-yellow); }
+.simple-stat-dark { background: var(--ink); color: #faf8f4; border-color: var(--ink); }
+.simple-stat-dark .simple-stat-label { color: rgba(250, 248, 244, 0.72); }
+.simple-stat-dark .simple-stat-num { color: var(--lime); }
+.simple-stat-dark .simple-stat-sub { color: rgba(250, 248, 244, 0.78); }
+
+.simple-stat-label {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.simple-stat-num {
+  font-size: 2.35rem;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.simple-stat-sub {
+  font-size: 0.79rem;
+  color: var(--ink-soft);
+}
+
+.decision-row-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  padding: 1rem 1.15rem;
+  transition: border-color 0.15s ease;
+}
+
+.decision-row-card:hover {
+  border-color: var(--border-strong);
+}
+
+.decision-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+.inline-ai-box {
+  margin-top: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 16px;
+  background: var(--blush);
+  border: 1px solid var(--border-subtle);
+}

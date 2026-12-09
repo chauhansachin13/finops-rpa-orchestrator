@@ -173,20 +173,24 @@ describe("FinOps RPA Workbench UI", () => {
     });
   });
 
-  it("renders KPI metrics, switches RBAC role, filters Exceptions, and navigates SQL/MLOps tabs", async () => {
+  it("renders simple upload landing, switches RBAC role, filters Review Queue, and explores Engineering Lab", async () => {
     render(<App />);
-    await waitFor(() => expect(screen.getByText("50.00%")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Drop your bank statement CSV here/i)).toBeInTheDocument());
+    expect(screen.getByText("EXC-2026-0005")).toBeInTheDocument();
 
     const roleSelect = screen.getByLabelText("FinOps RBAC Role");
     fireEvent.change(roleSelect, { target: { value: "OPS_ANALYST" } });
     expect(mockedClient.setRole).toHaveBeenCalledWith("OPS_ANALYST");
 
-    fireEvent.click(screen.getByRole("button", { name: /Exception HITL Queue/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Review Queue/i }));
     expect(screen.getByText("EXC-2026-0005")).toBeInTheDocument();
 
     const searchInput = screen.getByLabelText("Search exceptions");
     fireEvent.change(searchInput, { target: { value: "nonexistent-cp" } });
     expect(screen.getByText(/No exception cases match/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Engineering Lab/i }));
+    await waitFor(() => expect(screen.getByText("50.00%")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: /Core SQL Ledger/i }));
     expect(screen.getByText("LDG-2026-0001")).toBeInTheDocument();
@@ -199,7 +203,5 @@ describe("FinOps RPA Workbench UI", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /AI & MLOps Guardrails/i }));
     expect(screen.getByText(/CHALLENGER PROMOTED/i)).toBeInTheDocument();
-
-    expect(screen.getByText(/How to Use This Workbench/i)).toBeInTheDocument();
   });
 });

@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ArrowUpRight,
   Bot,
   BrainCircuit,
-  Compass,
   Database,
   FileSpreadsheet,
   GitCompareArrows,
   RefreshCw,
   ScrollText,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
 import { apiClient } from "./api/client";
@@ -19,6 +18,7 @@ import { ExceptionQueue } from "./components/ExceptionQueue";
 import { KpiHeader } from "./components/KpiHeader";
 import { MlopsAndRagView } from "./components/MlopsAndRagView";
 import { RpaConsole } from "./components/RpaConsole";
+import { SimpleMatchView } from "./components/SimpleMatchView";
 import { SqlTuningLab } from "./components/SqlTuningLab";
 import type {
   AuditTrailEntry,
@@ -33,12 +33,13 @@ import type {
   SqlBenchmarkReport,
 } from "./types/finops";
 
-type TabId = "console" | "exceptions" | "ledger" | "sql" | "mlops" | "audit";
+type TopSection = "match" | "queue" | "lab";
+type LabTabId = "console" | "ledger" | "sql" | "mlops" | "audit";
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<TabId>("console");
+  const [section, setSection] = useState<TopSection>("match");
+  const [labTab, setLabTab] = useState<LabTabId>("console");
   const [role, setRole] = useState<FinOpsRole>("OPS_CHECKER");
-  const [showGuide, setShowGuide] = useState(true);
   const [analytics, setAnalytics] = useState<RoiAnalytics | null>(null);
   const [batches, setBatches] = useState<RpaBatch[]>([]);
   const [exceptions, setExceptions] = useState<ExceptionCaseView[]>([]);
@@ -95,6 +96,11 @@ export function App() {
     void loadAll();
   }, [loadAll]);
 
+  const openExceptions = useMemo(
+    () => exceptions.filter((e) => e.resolutionMode === "HITL_REQUIRED" || e.resolutionMode === "DEAD_LETTER"),
+    [exceptions]
+  );
+
   const filteredLedger = useMemo(() => {
     const q = ledgerSearch.trim().toLowerCase();
     if (!q) return ledger;
@@ -115,12 +121,12 @@ export function App() {
       setBanner({
         type: resp.deadLettered ? "error" : "info",
         text: resp.deadLettered
-          ? `Batch ${resp.batch.batchCode} moved to Retry Queue (DEAD_LETTER) after worker failover.`
-          : `Batch ${resp.batch.batchCode} finished: ${resp.batch.stpRatePct}% auto-cleared (${resp.batch.autoMatchedCount} exact + ${resp.batch.autoResolvedCount} ML cleared, ${resp.batch.hitlRequiredCount} need review).`,
+          ? `Batch ${resp.batch.batchCode} moved to Retry Queue after worker failover.`
+          : `Checked ${resp.batch.totalItems} payments in ${resp.batch.batchCode}: ${resp.batch.autoMatchedCount + resp.batch.autoResolvedCount} auto-cleared, ${resp.batch.hitlRequiredCount + resp.batch.dlqCount} need review.`,
       });
       await loadAll();
     } catch (err) {
-      setBanner({ type: "error", text: err instanceof Error ? err.message : "Simulation failed" });
+      setBanner({ type: "error", text: err instanceof Error ? err.message : "Sample run failed" });
     } finally {
       setBusy(false);
     }
@@ -162,7 +168,7 @@ export function App() {
       }
       setBanner({
         type: res.rpaRun?.deadLettered ? "error" : "info",
-        text: `Uploaded ${file.name} (${res.ingestedItems} rows) in batch ${res.batch.batchCode}: ${res.batch.stpRatePct}% auto-cleared.`,
+        text: `Checked ${file.name} (${res.ingestedItems} rows): ${res.batch.autoMatchedCount + res.batch.autoResolvedCount} auto-cleared, ${res.batch.hitlRequiredCount + res.batch.dlqCount} need your review.`,
       });
       await loadAll();
     } catch (err) {
@@ -222,8 +228,8 @@ export function App() {
     setBusy(true);
     try {
       const updated = await apiClient.resolveException(id, payload);
-      setSelectedException(updated);
-      setBanner({ type: "info", text: `Case ${updated.caseCode} resolved (${updated.resolutionMode}).` });
+      if (selectedException?.id === id) setSelectedException(updated);
+      setBanner({ type: "info", text: `Payment ${updated.caseCode} approved & posted.` });
       await loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err instanceof Error ? err.message : "Resolution failed" });
@@ -239,7 +245,7 @@ export function App() {
       if (selectedException?.id === id) setSelectedException(updated);
       setBanner({
         type: "info",
-        text: `Replayed ${updated.caseCode}: ${updated.predictedCategory} -> ${updated.resolutionMode}`,
+        text: `Retried ${updated.caseCode}: ${updated.predictedCategory} -> ${updated.resolutionMode}`,
       });
       await loadAll();
     } catch (err) {
@@ -249,9 +255,16 @@ export function App() {
     }
   };
 
-  const openReviewCount = exceptions.filter(
-    (e) => e.resolutionMode === "HITL_REQUIRED" || e.resolutionMode === "DEAD_LETTER"
-  ).length;
+  const handleQuickApprove = async (exc: ExceptionCaseView) => {
+    await handleResolveException(exc.id, {
+      action: "APPROVE_POST",
+      resolvedBy: "ops-workbench",
+      resolutionNotes: "Approved directly from Match Payments screen",
+      expectedVersion: exc.version,
+    });
+  };
+
+  const latestBatch = batches[0] ?? null;
 
   return (
     <div className="app-shell">
@@ -264,14 +277,37 @@ export function App() {
               </div>
               <div>
                 <h1 className="brand-title">FinOps RPA</h1>
-                <p className="brand-subtitle">Oslo Custody Payment Matching Workbench</p>
+                <p className="brand-subtitle">Payment Matching Tool</p>
               </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", color: "var(--ink-soft)", fontWeight: 600 }}>
+            <nav style={{ display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }} aria-label="Primary Navigation">
+              <button
+                type="button"
+                className={`tab-btn ${section === "match" ? "active" : ""}`}
+                onClick={() => setSection("match")}
+              >
+                <FileSpreadsheet size={14} /> Match Payments
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${section === "queue" ? "active" : ""}`}
+                onClick={() => setSection("queue")}
+              >
+                <GitCompareArrows size={14} /> Review Queue ({openExceptions.length})
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${section === "lab" ? "active" : ""}`}
+                onClick={() => setSection("lab")}
+              >
+                <SlidersHorizontal size={14} /> Engineering Lab
+              </button>
+            </nav>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.76rem", color: "var(--ink-soft)", fontWeight: 600 }}>
                 <ShieldCheck size={14} color="#1f6f43" />
-                Role:
                 <select
                   className="select"
                   value={role}
@@ -282,19 +318,13 @@ export function App() {
                     apiClient.setRole(next);
                   }}
                 >
-                  <option value="OPS_CHECKER">OPS_CHECKER (Can Approve All Breaks)</option>
-                  <option value="OPS_ANALYST">OPS_ANALYST (&le;$5k Maker Only)</option>
-                  <option value="AUDITOR">AUDITOR (Read-Only View)</option>
+                  <option value="OPS_CHECKER">Checker (Full Access)</option>
+                  <option value="OPS_ANALYST">Analyst (&le;$5k Only)</option>
+                  <option value="AUDITOR">Auditor (View Only)</option>
                 </select>
               </label>
-              <button type="button" className="btn" onClick={() => setShowGuide((g) => !g)}>
-                <Compass size={14} /> {showGuide ? "Hide Guide" : "Quick Guide"}
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => void loadAll()}>
-                <RefreshCw size={14} /> Refresh
-                <span className="cta-arrow-chip">
-                  <ArrowUpRight size={13} />
-                </span>
+              <button type="button" className="btn" style={{ padding: "0.42rem 0.78rem" }} onClick={() => void loadAll()}>
+                <RefreshCw size={13} /> Refresh
               </button>
             </div>
           </header>
@@ -302,117 +332,15 @@ export function App() {
 
         <div className="hero-inner">
           <div>
-            <span className="hero-eyebrow">
-              <span className="hero-eyebrow-dot" />
-              AI AGENT RECONCILIATION TEAM
-            </span>
-            <h2 className="hero-heading">Your payment matching engine that never sleeps</h2>
+            <h2 className="hero-heading">Match bank payments in seconds</h2>
             <p className="hero-copy">
-              Upload external bank statements or run sample batches — Python ML auto-clears safe matches and routes risky exceptions with grounded policy explanations for human review.
+              Upload your bank statement CSV (or click Try With Sample Data). Clean payments clear automatically, and only mismatches show up below for you to approve.
             </p>
-          </div>
-          <div className="hero-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy}
-              onClick={() => {
-                setActiveTab("console");
-                void handleSimulateAndRun(14, "CUSTODY_MT940_GATEWAY");
-              }}
-            >
-              {busy ? "Running Batch..." : "Start sample batch"}
-              <span className="cta-arrow-chip">
-                <ArrowUpRight size={14} />
-              </span>
-            </button>
-            <button
-              type="button"
-              className="hero-btn-outline"
-              onClick={() => setShowGuide((g) => !g)}
-            >
-              See how it works
-            </button>
           </div>
         </div>
       </div>
 
       <main className="main-container">
-        {showGuide && (
-          <section className="guide-strip" aria-label="Quick Start Workflow Guide">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-              <div>
-                <strong style={{ fontSize: "0.95rem", color: "var(--ink)" }}>
-                  How to Use This Workbench (3 Simple Steps)
-                </strong>
-                <span style={{ marginLeft: "0.55rem", fontSize: "0.82rem", color: "var(--ink-soft)" }}>
-                  Matches external bank feeds against the internal PostgreSQL company ledger.
-                </span>
-              </div>
-              <span className="badge badge-lime">Role: {role}</span>
-            </div>
-            <div className="guide-steps">
-              <button type="button" className="guide-step-card" onClick={() => setActiveTab("console")}>
-                <div className="step-num-row">
-                  <span className="step-num-serif">01</span>
-                  <span className="chip-icon" style={{ background: "var(--chip-yellow)" }}>
-                    <Bot size={18} />
-                  </span>
-                </div>
-                <div className="mono" style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--ink-soft)" }}>
-                  UPLOAD BANK STATEMENT
-                </div>
-                <div style={{ fontSize: "0.82rem", color: "var(--ink-soft)", lineHeight: 1.45 }}>
-                  Download <strong>Sample CSV</strong> or click <strong>Run Sample Batch</strong> to match payments automatically.
-                </div>
-              </button>
-
-              <button type="button" className="guide-step-card" onClick={() => setActiveTab("exceptions")}>
-                <div className="step-num-row">
-                  <span className="step-num-serif">02</span>
-                  <span className="chip-icon" style={{ background: "var(--chip-pink)" }}>
-                    <GitCompareArrows size={18} />
-                  </span>
-                </div>
-                <div className="mono" style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--ink-soft)" }}>
-                  REVIEW FLAGGED BREAKS
-                </div>
-                <div style={{ fontSize: "0.82rem", color: "var(--ink-soft)", lineHeight: 1.45 }}>
-                  Click <strong>Review</strong> on any flagged row, run <strong>LangGraph AI</strong>, and test <strong>Analyst vs Checker</strong> roles.
-                </div>
-              </button>
-
-              <button type="button" className="guide-step-card" onClick={() => setActiveTab("audit")}>
-                <div className="step-num-row">
-                  <span className="step-num-serif">03</span>
-                  <span className="chip-icon" style={{ background: "var(--chip-blue)" }}>
-                    <ScrollText size={18} />
-                  </span>
-                </div>
-                <div className="mono" style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--ink-soft)" }}>
-                  VERIFY LEDGER, SQL &amp; AUDIT
-                </div>
-                <div style={{ fontSize: "0.82rem", color: "var(--ink-soft)", lineHeight: 1.45 }}>
-                  Search the Company Ledger, run read-only <strong>SQL EXPLAIN</strong> plans, and inspect immutable audit logs.
-                </div>
-              </button>
-            </div>
-          </section>
-        )}
-
-        <KpiHeader
-          analytics={analytics}
-          onResetCircuitBreaker={async () => {
-            try {
-              await apiClient.resetCircuitBreaker();
-              setBanner({ type: "info", text: "Python worker circuit breaker reset to CLOSED." });
-              await loadAll();
-            } catch (err) {
-              setBanner({ type: "error", text: err instanceof Error ? err.message : "Circuit breaker reset blocked" });
-            }
-          }}
-        />
-
         {banner && (
           <div
             className="alert-banner"
@@ -429,68 +357,20 @@ export function App() {
           </div>
         )}
 
-        <div className="tabs-bar">
-          <div className="tabs-group">
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "console" ? "active" : ""}`}
-              onClick={() => setActiveTab("console")}
-            >
-              <Bot size={15} /> 1. RPA Pipeline Console
-            </button>
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "exceptions" ? "active" : ""}`}
-              onClick={() => setActiveTab("exceptions")}
-            >
-              <GitCompareArrows size={15} /> 2. Exception HITL Queue ({openReviewCount})
-            </button>
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "ledger" ? "active" : ""}`}
-              onClick={() => setActiveTab("ledger")}
-            >
-              <FileSpreadsheet size={15} /> 3. Core SQL Ledger ({ledger.length})
-            </button>
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "sql" ? "active" : ""}`}
-              onClick={() => setActiveTab("sql")}
-            >
-              <Database size={15} /> 4. SQL Tuning Lab
-            </button>
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "mlops" ? "active" : ""}`}
-              onClick={() => setActiveTab("mlops")}
-            >
-              <BrainCircuit size={15} /> 5. AI &amp; MLOps Guardrails
-            </button>
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "audit" ? "active" : ""}`}
-              onClick={() => setActiveTab("audit")}
-            >
-              <ScrollText size={15} /> 6. Compliance Audit Trail ({auditEvents.length})
-            </button>
-          </div>
-        </div>
-
-        {activeTab === "console" && (
-          <RpaConsole
-            batches={batches}
-            latestSteps={latestSteps}
+        {section === "match" && (
+          <SimpleMatchView
+            latestBatch={latestBatch}
+            openExceptions={openExceptions}
             busy={busy}
-            onSimulateAndRun={handleSimulateAndRun}
-            onIngestCustom={handleIngestCustom}
             onUploadCsv={handleUploadCsv}
-            onRunBatch={handleRunBatch}
-            onReplayBatch={handleReplayBatch}
-            onInspectBatch={handleInspectBatch}
+            onRunSampleBatch={() => handleSimulateAndRun(14, "CUSTODY_MT940_GATEWAY")}
+            onInspectException={setSelectedException}
+            onQuickApprove={handleQuickApprove}
+            onReplayException={handleReplayException}
           />
         )}
 
-        {activeTab === "exceptions" && (
+        {section === "queue" && (
           <ExceptionQueue
             exceptions={exceptions}
             filterMode={filterMode}
@@ -504,147 +384,200 @@ export function App() {
           />
         )}
 
-        {activeTab === "ledger" && (
-          <div className="panel">
-            <div className="panel-header">
-              <div>
-                <h2 className="panel-title">Company Official Ledger (PostgreSQL Reference Book)</h2>
-                <p className="panel-subtitle">
-                  Official custody &amp; corporate accounting entries. External bank CSV payments are checked against these records.
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-                <input
-                  type="search"
-                  className="input"
-                  placeholder="Search ledger ref, bank, status..."
-                  aria-label="Search company ledger"
-                  value={ledgerSearch}
-                  onChange={(e) => setLedgerSearch(e.target.value)}
-                  style={{ minWidth: 220 }}
-                />
-                <span className="badge badge-slate tabular-nums">{filteredLedger.length} entries</span>
+        {section === "lab" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "1.15rem" }}>
+            <KpiHeader
+              analytics={analytics}
+              onResetCircuitBreaker={async () => {
+                try {
+                  await apiClient.resetCircuitBreaker();
+                  setBanner({ type: "info", text: "Python worker circuit breaker reset to CLOSED." });
+                  await loadAll();
+                } catch (err) {
+                  setBanner({ type: "error", text: err instanceof Error ? err.message : "Circuit breaker reset blocked" });
+                }
+              }}
+            />
+
+            <div className="tabs-bar">
+              <div className="tabs-group">
+                <button
+                  type="button"
+                  className={`tab-btn ${labTab === "console" ? "active" : ""}`}
+                  onClick={() => setLabTab("console")}
+                >
+                  <Bot size={15} /> Batch History &amp; Steps ({batches.length})
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn ${labTab === "ledger" ? "active" : ""}`}
+                  onClick={() => setLabTab("ledger")}
+                >
+                  <FileSpreadsheet size={15} /> Core SQL Ledger ({ledger.length})
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn ${labTab === "sql" ? "active" : ""}`}
+                  onClick={() => setLabTab("sql")}
+                >
+                  <Database size={15} /> SQL Tuning Lab
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn ${labTab === "mlops" ? "active" : ""}`}
+                  onClick={() => setLabTab("mlops")}
+                >
+                  <BrainCircuit size={15} /> AI &amp; MLOps Guardrails
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn ${labTab === "audit" ? "active" : ""}`}
+                  onClick={() => setLabTab("audit")}
+                >
+                  <ScrollText size={15} /> Compliance Audit Trail ({auditEvents.length})
+                </button>
               </div>
             </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Ledger Ref</th>
-                    <th>Account</th>
-                    <th>Counterparty / Bank</th>
-                    <th>Network</th>
-                    <th>Instrument / Invoice</th>
-                    <th>Native Amount</th>
-                    <th>USD Equivalent</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredLedger.map((row) => (
-                    <tr key={row.id}>
-                      <td className="mono" style={{ color: "var(--ink)", fontWeight: 600 }}>{row.ledgerRef}</td>
-                      <td className="mono">{row.accountId}</td>
-                      <td>{row.counterparty}</td>
-                      <td className="mono">{row.rail}</td>
-                      <td className="mono">{row.instrumentOrInvoice}</td>
-                      <td className="mono tabular-nums">{row.currency} {Number(row.amount).toLocaleString()}</td>
-                      <td className="mono tabular-nums">${Number(row.usdEquivalent).toLocaleString()}</td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            row.settlementStatus === "SETTLED"
-                              ? "badge-emerald"
-                              : row.settlementStatus === "EXCEPTION"
-                                ? "badge-amber"
-                                : "badge-cyan"
-                          }`}
-                        >
-                          {row.settlementStatus}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+
+            {labTab === "console" && (
+              <RpaConsole
+                batches={batches}
+                latestSteps={latestSteps}
+                busy={busy}
+                onSimulateAndRun={handleSimulateAndRun}
+                onIngestCustom={handleIngestCustom}
+                onUploadCsv={handleUploadCsv}
+                onRunBatch={handleRunBatch}
+                onReplayBatch={handleReplayBatch}
+                onInspectBatch={handleInspectBatch}
+              />
+            )}
+
+            {labTab === "ledger" && (
+              <div className="panel">
+                <div className="panel-header">
+                  <div>
+                    <h2 className="panel-title">Company Official Ledger (PostgreSQL Reference Book)</h2>
+                    <p className="panel-subtitle">
+                      Official custody &amp; corporate accounting entries. External bank CSV payments are checked against these records.
+                    </p>
+                  </div>
+                  <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                    <input
+                      type="search"
+                      className="input"
+                      placeholder="Search ledger ref, bank, status..."
+                      aria-label="Search company ledger"
+                      value={ledgerSearch}
+                      onChange={(e) => setLedgerSearch(e.target.value)}
+                      style={{ minWidth: 220 }}
+                    />
+                    <span className="badge badge-slate tabular-nums">{filteredLedger.length} entries</span>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Ledger Ref</th>
+                        <th>Account</th>
+                        <th>Counterparty / Bank</th>
+                        <th>Network</th>
+                        <th>Instrument / Invoice</th>
+                        <th>Native Amount</th>
+                        <th>USD Equivalent</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredLedger.map((row) => (
+                        <tr key={row.id}>
+                          <td className="mono" style={{ color: "var(--ink)", fontWeight: 600 }}>{row.ledgerRef}</td>
+                          <td className="mono">{row.accountId}</td>
+                          <td>{row.counterparty}</td>
+                          <td className="mono">{row.rail}</td>
+                          <td className="mono">{row.instrumentOrInvoice}</td>
+                          <td className="mono tabular-nums">{row.currency} {Number(row.amount).toLocaleString()}</td>
+                          <td className="mono tabular-nums">${Number(row.usdEquivalent).toLocaleString()}</td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                row.settlementStatus === "SETTLED"
+                                  ? "badge-emerald"
+                                  : row.settlementStatus === "EXCEPTION"
+                                    ? "badge-amber"
+                                    : "badge-cyan"
+                              }`}
+                            >
+                              {row.settlementStatus}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {labTab === "sql" && (
+              <SqlTuningLab
+                benchmarks={sqlBenchmarks}
+                onRunBenchmarks={async () => {
+                  try {
+                    const updated = await apiClient.runSqlBenchmarks();
+                    setSqlBenchmarks(updated);
+                    setBanner({ type: "info", text: `Live 120k PostgreSQL benchmark completed (${updated.queries.length} workloads).` });
+                  } catch (err) {
+                    setBanner({ type: "error", text: err instanceof Error ? err.message : "SQL benchmark failed" });
+                  }
+                }}
+              />
+            )}
+
+            {labTab === "mlops" && (
+              <MlopsAndRagView
+                mlops={mlopsDrift}
+                ragEval={ragEval}
+                onRunMlops={async () => {
+                  try {
+                    const updated = await apiClient.runMlopsDrift();
+                    setMlopsDrift(updated);
+                    setBanner({ type: "info", text: `PyTorch Autoencoder & Drift Gate re-evaluated (ROC-AUC=${updated.pytorch_autoencoder.roc_auc}).` });
+                  } catch (err) {
+                    setBanner({ type: "error", text: err instanceof Error ? err.message : "MLOps retrain failed" });
+                  }
+                }}
+                onRunRagEval={async () => {
+                  try {
+                    const updated = await apiClient.runRagEval();
+                    setRagEval(updated);
+                    setBanner({ type: "info", text: `Policy RAG evaluated: Recall@3=${(updated.recall_at_3 * 100).toFixed(0)}%.` });
+                  } catch (err) {
+                    setBanner({ type: "error", text: err instanceof Error ? err.message : "RAG eval failed" });
+                  }
+                }}
+              />
+            )}
+
+            {labTab === "audit" && (
+              <AuditTrailViewer
+                events={auditEvents}
+                entityFilter={auditEntityFilter}
+                onChangeEntityFilter={setAuditEntityFilter}
+                onTriggerSlaScan={async () => {
+                  try {
+                    const res = await apiClient.triggerSlaScan();
+                    setBanner({ type: "info", text: `SLA scan completed: ${res.escalatedCount} overdue case(s) flagged.` });
+                    await loadAll();
+                  } catch (err) {
+                    setBanner({ type: "error", text: err instanceof Error ? err.message : "SLA scan failed" });
+                  }
+                }}
+              />
+            )}
           </div>
         )}
-
-        {activeTab === "sql" && (
-          <SqlTuningLab
-            benchmarks={sqlBenchmarks}
-            onRunBenchmarks={async () => {
-              try {
-                const updated = await apiClient.runSqlBenchmarks();
-                setSqlBenchmarks(updated);
-                setBanner({ type: "info", text: `Live 120k PostgreSQL benchmark completed (${updated.queries.length} workloads).` });
-              } catch (err) {
-                setBanner({ type: "error", text: err instanceof Error ? err.message : "SQL benchmark failed" });
-              }
-            }}
-          />
-        )}
-
-        {activeTab === "mlops" && (
-          <MlopsAndRagView
-            mlops={mlopsDrift}
-            ragEval={ragEval}
-            onRunMlops={async () => {
-              try {
-                const updated = await apiClient.runMlopsDrift();
-                setMlopsDrift(updated);
-                setBanner({ type: "info", text: `PyTorch Autoencoder & Drift Gate re-evaluated (ROC-AUC=${updated.pytorch_autoencoder.roc_auc}).` });
-              } catch (err) {
-                setBanner({ type: "error", text: err instanceof Error ? err.message : "MLOps retrain failed" });
-              }
-            }}
-            onRunRagEval={async () => {
-              try {
-                const updated = await apiClient.runRagEval();
-                setRagEval(updated);
-                setBanner({ type: "info", text: `Policy RAG evaluated: Recall@3=${(updated.recall_at_3 * 100).toFixed(0)}%.` });
-              } catch (err) {
-                setBanner({ type: "error", text: err instanceof Error ? err.message : "RAG eval failed" });
-              }
-            }}
-          />
-        )}
-
-        {activeTab === "audit" && (
-          <AuditTrailViewer
-            events={auditEvents}
-            entityFilter={auditEntityFilter}
-            onChangeEntityFilter={setAuditEntityFilter}
-            onTriggerSlaScan={async () => {
-              try {
-                const res = await apiClient.triggerSlaScan();
-                setBanner({ type: "info", text: `SLA scan completed: ${res.escalatedCount} overdue case(s) flagged.` });
-                await loadAll();
-              } catch (err) {
-                setBanner({ type: "error", text: err instanceof Error ? err.message : "SLA scan failed" });
-              }
-            }}
-          />
-        )}
-
-        <footer className="oslo-footer">
-          <div className="oslo-footer-card">
-            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-              <span className="brand-icon" style={{ width: 28, height: 28, borderRadius: 9 }}>
-                <Sparkles size={14} />
-              </span>
-              <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--ink)" }}>
-                FinOps RPA Orchestrator &middot; Oslo Theme
-              </span>
-            </div>
-            <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-              <span className="badge badge-slate mono">Java 21 Spring Boot</span>
-              <span className="badge badge-cyan mono">Python 3.11 + PyTorch + LangGraph</span>
-              <span className="badge badge-emerald mono">Azure PostgreSQL 16</span>
-            </div>
-          </div>
-        </footer>
       </main>
 
       <ExceptionDetailDrawer
