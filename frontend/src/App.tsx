@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowUpRight,
   Bot,
   BrainCircuit,
   Compass,
@@ -9,6 +10,7 @@ import {
   RefreshCw,
   ScrollText,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { apiClient } from "./api/client";
 import { AuditTrailViewer } from "./components/AuditTrailViewer";
@@ -253,93 +255,145 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-icon" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
-              <path
-                d="M3 10.5C7.5 6.5 13 6.5 17.5 9.5C20.5 11.5 23 11.5 25 9.5"
-                stroke="#005DAA"
-                strokeWidth="3.1"
-                strokeLinecap="round"
-              />
-              <path
-                d="M3 18.5C7.5 14.5 13 14.5 17.5 17.5C20.5 19.5 23 19.5 25 17.5"
-                stroke="#0A2240"
-                strokeWidth="3.1"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
+      <div className="oslo-hero">
+        <div className="topbar-wrap">
+          <header className="topbar">
+            <div className="brand">
+              <div className="brand-icon" aria-hidden="true">
+                <Sparkles size={18} />
+              </div>
+              <div>
+                <h1 className="brand-title">FinOps RPA</h1>
+                <p className="brand-subtitle">Oslo Custody Payment Matching Workbench</p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", color: "var(--ink-soft)", fontWeight: 600 }}>
+                <ShieldCheck size={14} color="#1f6f43" />
+                Role:
+                <select
+                  className="select"
+                  value={role}
+                  aria-label="FinOps RBAC Role"
+                  onChange={(e) => {
+                    const next = e.target.value as FinOpsRole;
+                    setRole(next);
+                    apiClient.setRole(next);
+                  }}
+                >
+                  <option value="OPS_CHECKER">OPS_CHECKER (Can Approve All Breaks)</option>
+                  <option value="OPS_ANALYST">OPS_ANALYST (&le;$5k Maker Only)</option>
+                  <option value="AUDITOR">AUDITOR (Read-Only View)</option>
+                </select>
+              </label>
+              <button type="button" className="btn" onClick={() => setShowGuide((g) => !g)}>
+                <Compass size={14} /> {showGuide ? "Hide Guide" : "Quick Guide"}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => void loadAll()}>
+                <RefreshCw size={14} /> Refresh
+                <span className="cta-arrow-chip">
+                  <ArrowUpRight size={13} />
+                </span>
+              </button>
+            </div>
+          </header>
+        </div>
+
+        <div className="hero-inner">
           <div>
-            <h1 className="brand-title">FinOps RPA Orchestrator</h1>
-            <p className="brand-subtitle">
-              Institutional Custody Payment Matching &amp; Exception Review Workbench
+            <span className="hero-eyebrow">
+              <span className="hero-eyebrow-dot" />
+              AI AGENT RECONCILIATION TEAM
+            </span>
+            <h2 className="hero-heading">Your payment matching engine that never sleeps</h2>
+            <p className="hero-copy">
+              Upload external bank statements or run sample batches — Python ML auto-clears safe matches and routes risky exceptions with grounded policy explanations for human review.
             </p>
           </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.78rem", color: "#e2e8f0", fontWeight: 600 }}>
-            <ShieldCheck size={15} color="#7dd3fc" />
-            Active Role:
-            <select
-              className="select"
-              value={role}
-              aria-label="FinOps RBAC Role"
-              onChange={(e) => {
-                const next = e.target.value as FinOpsRole;
-                setRole(next);
-                apiClient.setRole(next);
+          <div className="hero-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => {
+                setActiveTab("console");
+                void handleSimulateAndRun(14, "CUSTODY_MT940_GATEWAY");
               }}
             >
-              <option value="OPS_CHECKER">OPS_CHECKER (Can Approve All Breaks)</option>
-              <option value="OPS_ANALYST">OPS_ANALYST (&le;$5k Maker Only)</option>
-              <option value="AUDITOR">AUDITOR (Read-Only View)</option>
-            </select>
-          </label>
-          <span className="badge badge-navy-pill mono">Java API</span>
-          <span className="badge badge-navy-pill mono">Python AI</span>
-          <span className="badge badge-navy-pill mono">PG16 DB</span>
-          <button type="button" className="btn" onClick={() => setShowGuide((g) => !g)}>
-            <Compass size={14} /> {showGuide ? "Hide Guide" : "Quick Guide"}
-          </button>
-          <button type="button" className="btn" onClick={() => void loadAll()}>
-            <RefreshCw size={14} /> Refresh
-          </button>
+              {busy ? "Running Batch..." : "Start sample batch"}
+              <span className="cta-arrow-chip">
+                <ArrowUpRight size={14} />
+              </span>
+            </button>
+            <button
+              type="button"
+              className="hero-btn-outline"
+              onClick={() => setShowGuide((g) => !g)}
+            >
+              See how it works
+            </button>
+          </div>
         </div>
-      </header>
+      </div>
 
       <main className="main-container">
         {showGuide && (
           <section className="guide-strip" aria-label="Quick Start Workflow Guide">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
               <div>
-                <strong style={{ fontSize: "0.9rem", color: "var(--ss-navy)" }}>
+                <strong style={{ fontSize: "0.95rem", color: "var(--ink)" }}>
                   How to Use This Workbench (3 Simple Steps)
                 </strong>
-                <span style={{ marginLeft: "0.5rem", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                  Matches incoming external bank payments against the internal PostgreSQL company ledger.
+                <span style={{ marginLeft: "0.55rem", fontSize: "0.82rem", color: "var(--ink-soft)" }}>
+                  Matches external bank feeds against the internal PostgreSQL company ledger.
                 </span>
               </div>
-              <span className="badge badge-cyan">Role: {role}</span>
+              <span className="badge badge-lime">Role: {role}</span>
             </div>
             <div className="guide-steps">
               <button type="button" className="guide-step-card" onClick={() => setActiveTab("console")}>
-                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ss-cobalt)" }}>STEP 1 &middot; UPLOAD BANK STATEMENT</div>
-                <div style={{ fontSize: "0.81rem", marginTop: "0.2rem", color: "var(--text-secondary)" }}>
+                <div className="step-num-row">
+                  <span className="step-num-serif">01</span>
+                  <span className="chip-icon" style={{ background: "var(--chip-yellow)" }}>
+                    <Bot size={18} />
+                  </span>
+                </div>
+                <div className="mono" style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--ink-soft)" }}>
+                  UPLOAD BANK STATEMENT
+                </div>
+                <div style={{ fontSize: "0.82rem", color: "var(--ink-soft)", lineHeight: 1.45 }}>
                   Download <strong>Sample CSV</strong> or click <strong>Run Sample Batch</strong> to match payments automatically.
                 </div>
               </button>
+
               <button type="button" className="guide-step-card" onClick={() => setActiveTab("exceptions")}>
-                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ss-cobalt)" }}>STEP 2 &middot; REVIEW FLAGGED BREAKS</div>
-                <div style={{ fontSize: "0.81rem", marginTop: "0.2rem", color: "var(--text-secondary)" }}>
-                  Open any row with <strong>Review</strong>, compare side-by-side diffs, run <strong>LangGraph AI</strong>, and test <strong>Analyst vs Checker</strong> roles.
+                <div className="step-num-row">
+                  <span className="step-num-serif">02</span>
+                  <span className="chip-icon" style={{ background: "var(--chip-pink)" }}>
+                    <GitCompareArrows size={18} />
+                  </span>
+                </div>
+                <div className="mono" style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--ink-soft)" }}>
+                  REVIEW FLAGGED BREAKS
+                </div>
+                <div style={{ fontSize: "0.82rem", color: "var(--ink-soft)", lineHeight: 1.45 }}>
+                  Click <strong>Review</strong> on any flagged row, run <strong>LangGraph AI</strong>, and test <strong>Analyst vs Checker</strong> roles.
                 </div>
               </button>
+
               <button type="button" className="guide-step-card" onClick={() => setActiveTab("audit")}>
-                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ss-cobalt)" }}>STEP 3 &middot; VERIFY LEDGER, SQL &amp; AUDIT</div>
-                <div style={{ fontSize: "0.81rem", marginTop: "0.2rem", color: "var(--text-secondary)" }}>
-                  Inspect the Company Ledger, run read-only <strong>SQL EXPLAIN</strong> plans, and view immutable audit logs.
+                <div className="step-num-row">
+                  <span className="step-num-serif">03</span>
+                  <span className="chip-icon" style={{ background: "var(--chip-blue)" }}>
+                    <ScrollText size={18} />
+                  </span>
+                </div>
+                <div className="mono" style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--ink-soft)" }}>
+                  VERIFY LEDGER, SQL &amp; AUDIT
+                </div>
+                <div style={{ fontSize: "0.82rem", color: "var(--ink-soft)", lineHeight: 1.45 }}>
+                  Search the Company Ledger, run read-only <strong>SQL EXPLAIN</strong> plans, and inspect immutable audit logs.
                 </div>
               </button>
             </div>
@@ -363,13 +417,13 @@ export function App() {
           <div
             className="alert-banner"
             style={{
-              background: banner.type === "error" ? "#fef2f2" : "#eff6ff",
-              border: `1px solid ${banner.type === "error" ? "#fecaca" : "#bfdbfe"}`,
-              color: banner.type === "error" ? "#991b1b" : "#0a2240",
+              background: banner.type === "error" ? "#fce4e6" : "var(--chip-green)",
+              border: `1px solid ${banner.type === "error" ? "rgba(180,35,44,0.3)" : "rgba(31,111,67,0.28)"}`,
+              color: banner.type === "error" ? "#8f1d24" : "#164e2e",
             }}
           >
             <span>{banner.text}</span>
-            <button type="button" className="btn" style={{ padding: "0.25rem 0.6rem" }} onClick={() => setBanner(null)}>
+            <button type="button" className="btn" style={{ padding: "0.25rem 0.65rem" }} onClick={() => setBanner(null)}>
               Dismiss
             </button>
           </div>
@@ -382,42 +436,42 @@ export function App() {
               className={`tab-btn ${activeTab === "console" ? "active" : ""}`}
               onClick={() => setActiveTab("console")}
             >
-              <Bot size={16} /> 1. RPA Pipeline Console
+              <Bot size={15} /> 1. RPA Pipeline Console
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "exceptions" ? "active" : ""}`}
               onClick={() => setActiveTab("exceptions")}
             >
-              <GitCompareArrows size={16} /> 2. Exception HITL Queue ({openReviewCount})
+              <GitCompareArrows size={15} /> 2. Exception HITL Queue ({openReviewCount})
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "ledger" ? "active" : ""}`}
               onClick={() => setActiveTab("ledger")}
             >
-              <FileSpreadsheet size={16} /> 3. Core SQL Ledger ({ledger.length})
+              <FileSpreadsheet size={15} /> 3. Core SQL Ledger ({ledger.length})
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "sql" ? "active" : ""}`}
               onClick={() => setActiveTab("sql")}
             >
-              <Database size={16} /> 4. SQL Tuning Lab
+              <Database size={15} /> 4. SQL Tuning Lab
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "mlops" ? "active" : ""}`}
               onClick={() => setActiveTab("mlops")}
             >
-              <BrainCircuit size={16} /> 5. AI &amp; MLOps Guardrails
+              <BrainCircuit size={15} /> 5. AI &amp; MLOps Guardrails
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "audit" ? "active" : ""}`}
               onClick={() => setActiveTab("audit")}
             >
-              <ScrollText size={16} /> 6. Compliance Audit Trail ({auditEvents.length})
+              <ScrollText size={15} /> 6. Compliance Audit Trail ({auditEvents.length})
             </button>
           </div>
         </div>
@@ -489,7 +543,7 @@ export function App() {
                 <tbody>
                   {filteredLedger.map((row) => (
                     <tr key={row.id}>
-                      <td className="mono" style={{ color: "var(--ss-cobalt)", fontWeight: 700 }}>{row.ledgerRef}</td>
+                      <td className="mono" style={{ color: "var(--ink)", fontWeight: 600 }}>{row.ledgerRef}</td>
                       <td className="mono">{row.accountId}</td>
                       <td>{row.counterparty}</td>
                       <td className="mono">{row.rail}</td>
@@ -573,6 +627,24 @@ export function App() {
             }}
           />
         )}
+
+        <footer className="oslo-footer">
+          <div className="oslo-footer-card">
+            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+              <span className="brand-icon" style={{ width: 28, height: 28, borderRadius: 9 }}>
+                <Sparkles size={14} />
+              </span>
+              <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--ink)" }}>
+                FinOps RPA Orchestrator &middot; Oslo Theme
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+              <span className="badge badge-slate mono">Java 21 Spring Boot</span>
+              <span className="badge badge-cyan mono">Python 3.11 + PyTorch + LangGraph</span>
+              <span className="badge badge-emerald mono">Azure PostgreSQL 16</span>
+            </div>
+          </div>
+        </footer>
       </main>
 
       <ExceptionDetailDrawer

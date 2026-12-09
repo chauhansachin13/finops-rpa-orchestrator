@@ -122,7 +122,7 @@ export function ExceptionQueue({
           <tbody>
             {visibleExceptions.length === 0 ? (
               <tr>
-                <td colSpan={9} style={{ textAlign: "center", color: "var(--text-secondary)", padding: "2rem" }}>
+                <td colSpan={9} style={{ textAlign: "center", color: "var(--ink-soft)", padding: "2rem" }}>
                   No exception cases match the current filters.
                 </td>
               </tr>
@@ -130,18 +130,18 @@ export function ExceptionQueue({
               visibleExceptions.map((exc) => (
                 <tr key={exc.id}>
                   <td>
-                    <div className="mono" style={{ fontWeight: 700, color: "var(--ss-cobalt)" }}>{exc.caseCode}</div>
-                    <div className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{exc.batchCode}</div>
+                    <div className="mono" style={{ fontWeight: 600, color: "var(--ink)" }}>{exc.caseCode}</div>
+                    <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>{exc.batchCode}</div>
                   </td>
                   <td>
                     <div style={{ fontWeight: 600 }}>{exc.feedItem?.counterparty ?? "—"}</div>
-                    <div className="mono" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
+                    <div className="mono" style={{ fontSize: "0.73rem", color: "var(--ink-soft)" }}>
                       {exc.feedItem?.rail ?? "—"} &middot; {exc.feedItem?.feedRef ?? "—"}
                     </div>
                   </td>
                   <td>
                     <span className="badge badge-indigo">{exc.predictedCategory}</span>
-                    <div className="tabular-nums" style={{ fontSize: "0.74rem", color: "var(--text-secondary)", marginTop: "0.25rem" }}>
+                    <div className="tabular-nums" style={{ fontSize: "0.74rem", color: "var(--ink-soft)", marginTop: "0.25rem" }}>
                       {(Number(exc.mlConfidence) * 100).toFixed(1)}% confidence
                     </div>
                   </td>
@@ -175,7 +175,7 @@ export function ExceptionQueue({
                       <button
                         type="button"
                         className="btn btn-primary"
-                        style={{ padding: "0.32rem 0.65rem", fontSize: "0.75rem" }}
+                        style={{ padding: "0.34rem 0.72rem", fontSize: "0.75rem" }}
                         onClick={() => onSelectException(exc)}
                       >
                         <Eye size={13} /> Review
@@ -184,7 +184,7 @@ export function ExceptionQueue({
                         <button
                           type="button"
                           className="btn btn-rose"
-                          style={{ padding: "0.32rem 0.65rem", fontSize: "0.75rem" }}
+                          style={{ padding: "0.34rem 0.72rem", fontSize: "0.75rem" }}
                           onClick={() => void onReplayException(exc.id)}
                         >
                           <RotateCcw size={13} /> Retry

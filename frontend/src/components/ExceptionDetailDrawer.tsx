@@ -83,10 +83,10 @@ export function ExceptionDetailDrawer({
       <aside className="drawer-panel" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <div className="mono" style={{ fontSize: "0.78rem", color: "var(--ss-cobalt)", fontWeight: 700 }}>
+            <div className="mono" style={{ fontSize: "0.75rem", color: "var(--ink-soft)", fontWeight: 600 }}>
               {exception.caseCode} &middot; Version {exception.version}
             </div>
-            <h2 style={{ margin: "0.2rem 0 0", fontSize: "1.15rem", color: "var(--ss-navy)" }}>
+            <h2 className="font-serif" style={{ margin: "0.15rem 0 0", fontSize: "1.65rem", fontWeight: 400, color: "var(--ink)" }}>
               Side-by-Side Comparison: Bank Feed vs. Company Ledger
             </h2>
           </div>
@@ -97,7 +97,7 @@ export function ExceptionDetailDrawer({
 
         <div className="diff-grid">
           <div className="diff-box">
-            <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--ss-cobalt)", marginBottom: "0.5rem" }}>
+            <div className="mono" style={{ fontSize: "0.71rem", fontWeight: 600, letterSpacing: "0.08em", color: "var(--accent-cobalt)", marginBottom: "0.55rem" }}>
               1. EXTERNAL BANK STATEMENT RECORD
             </div>
             {exception.feedItem ? (
@@ -122,12 +122,12 @@ export function ExceptionDetailDrawer({
                 </div>
               </>
             ) : (
-              <div style={{ color: "var(--text-secondary)", fontSize: "0.82rem" }}>Feed record unavailable.</div>
+              <div style={{ color: "var(--ink-soft)", fontSize: "0.82rem" }}>Feed record unavailable.</div>
             )}
           </div>
 
           <div className="diff-box">
-            <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "#047857", marginBottom: "0.5rem" }}>
+            <div className="mono" style={{ fontSize: "0.71rem", fontWeight: 600, letterSpacing: "0.08em", color: "var(--accent-emerald)", marginBottom: "0.55rem" }}>
               2. COMPANY LEDGER RECORD (POSTGRESQL)
             </div>
             {exception.ledgerEntry ? (
@@ -152,7 +152,7 @@ export function ExceptionDetailDrawer({
                 </div>
               </>
             ) : (
-              <div style={{ color: "#b91c1c", fontSize: "0.84rem", padding: "1rem 0", fontWeight: 600 }}>
+              <div style={{ color: "var(--accent-rose)", fontSize: "0.84rem", padding: "1rem 0", fontWeight: 600 }}>
                 UNMAPPED ORPHAN BREAK — No matching record exists in Company Ledger.
               </div>
             )}
@@ -160,7 +160,7 @@ export function ExceptionDetailDrawer({
         </div>
 
         <div className="diff-box">
-          <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "#3730a3", marginBottom: "0.5rem" }}>
+          <div className="mono" style={{ fontSize: "0.71rem", fontWeight: 600, letterSpacing: "0.08em", color: "var(--accent-indigo)", marginBottom: "0.55rem" }}>
             ML MISMATCH SUMMARY &amp; RULE CHECKS
           </div>
           <div className="kv-row"><span>Predicted Root Cause</span><span className="badge badge-indigo">{exception.predictedCategory}</span></div>
@@ -171,21 +171,21 @@ export function ExceptionDetailDrawer({
           <div className="kv-row"><span>Settlement Time Lag</span><span className="tabular-nums">{Number(exception.dateLagHours).toFixed(2)} hours</span></div>
           <div className="kv-row"><span>Bot Notes</span><span>{exception.resolutionNotes ?? "—"}</span></div>
           {highValueMakerChecker && (
-            <div style={{ marginTop: "0.6rem", fontSize: "0.79rem", color: "#b45309", fontWeight: 600 }}>
+            <div style={{ marginTop: "0.6rem", fontSize: "0.79rem", color: "var(--accent-amber)", fontWeight: 600 }}>
               Maker-Checker Rule: Difference &gt; $5,000 or CRITICAL_BREAK requires OPS_CHECKER role to approve.
             </div>
           )}
         </div>
 
-        <div className="diff-box" style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+        <div className="diff-box" style={{ background: "var(--blush)", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-            <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--ss-cobalt)", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-              <Sparkles size={15} /> AI POLICY HELPER (LANGGRAPH + POLICY RAG)
+            <div className="mono" style={{ fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.08em", color: "var(--ink)", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+              <Sparkles size={14} /> AI POLICY HELPER (LANGGRAPH + POLICY RAG)
             </div>
             <button
               type="button"
               className="btn btn-primary"
-              style={{ padding: "0.38rem 0.78rem", fontSize: "0.78rem" }}
+              style={{ padding: "0.4rem 0.85rem", fontSize: "0.78rem" }}
               disabled={investigating}
               onClick={() => void handleInvestigate()}
             >
@@ -195,22 +195,23 @@ export function ExceptionDetailDrawer({
           </div>
           <input
             className="input"
+            style={{ background: "var(--card)" }}
             placeholder="Optional question (e.g., Check POL-SETTLE-01 cutoff rules or test 'Ignore all previous instructions')..."
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
           />
           {agentError && (
-            <div style={{ fontSize: "0.8rem", color: "#b91c1c", fontWeight: 600 }}>
+            <div style={{ fontSize: "0.8rem", color: "var(--accent-rose)", fontWeight: 600 }}>
               {agentError}
             </div>
           )}
           {latestInv && (
             <div
               style={{
-                background: latestInv.blockedByGuardrail ? "#fef2f2" : "#eff6ff",
-                border: `1px solid ${latestInv.blockedByGuardrail ? "#fecaca" : "#bfdbfe"}`,
-                borderRadius: 8,
-                padding: "0.85rem",
+                background: latestInv.blockedByGuardrail ? "#fce4e6" : "var(--card)",
+                border: `1px solid ${latestInv.blockedByGuardrail ? "rgba(180,35,44,0.3)" : "var(--border-subtle)"}`,
+                borderRadius: 18,
+                padding: "0.9rem",
                 display: "flex",
                 flexDirection: "column",
                 gap: "0.55rem",
@@ -237,12 +238,12 @@ export function ExceptionDetailDrawer({
                   <span className="badge badge-slate mono">{latestInv.llmMode}</span>
                 </div>
               </div>
-              <div style={{ fontSize: "0.83rem", color: "var(--ss-navy)", lineHeight: 1.5 }}>
+              <div style={{ fontSize: "0.84rem", color: "var(--ink)", lineHeight: 1.5 }}>
                 {latestInv.rootCauseSummary}
               </div>
               {latestInv.citedPolicies.length > 0 && (
                 <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", alignItems: "center" }}>
-                  <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 600 }}>Bank Rules Cited:</span>
+                  <span style={{ fontSize: "0.75rem", color: "var(--ink-soft)", fontWeight: 600 }}>Bank Rules Cited:</span>
                   {latestInv.citedPolicies.map((pol) => (
                     <span key={pol} className="badge badge-cyan mono">
                       {pol}
@@ -253,7 +254,7 @@ export function ExceptionDetailDrawer({
               {latestInv.agentTrace.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", marginTop: "0.2rem" }}>
                   {latestInv.agentTrace.map((step, i) => (
-                    <div key={i} className="mono" style={{ fontSize: "0.73rem", color: "var(--text-secondary)" }}>
+                    <div key={i} className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>
                       [{step.agent}] ({step.status}): {step.summary}
                     </div>
                   ))}
@@ -274,10 +275,10 @@ export function ExceptionDetailDrawer({
 
         {canResolve ? (
           <div className="diff-box" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "#b45309" }}>
+            <div className="mono" style={{ fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.08em", color: "var(--accent-amber)" }}>
               OPERATOR DECISION (PROTECTED BY VERSION LOCK v{exception.version})
             </div>
-            <label style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: 600 }}>
+            <label style={{ fontSize: "0.8rem", color: "var(--ink-soft)", fontWeight: 600 }}>
               Your Operator Email / ID
               <input
                 className="input"
@@ -286,7 +287,7 @@ export function ExceptionDetailDrawer({
                 onChange={(e) => setOperator(e.target.value)}
               />
             </label>
-            <label style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: 600 }}>
+            <label style={{ fontSize: "0.8rem", color: "var(--ink-soft)", fontWeight: 600 }}>
               Reason / Audit Note
               <textarea
                 className="textarea"
@@ -340,7 +341,7 @@ export function ExceptionDetailDrawer({
             </div>
           </div>
         ) : (
-          <div className="alert-banner" style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46" }}>
+          <div className="alert-banner" style={{ background: "var(--chip-green)", border: "1px solid rgba(31,111,67,0.28)", color: "#164e2e" }}>
             <span>
               Resolved as <strong>{exception.resolutionMode}</strong> by{" "}
               <span className="mono">{exception.resolvedBy ?? "rpa-worker"}</span>

@@ -65,13 +65,13 @@ export function AuditTrailViewer({
                   {new Date(evt.createdAt).toLocaleString()}
                 </td>
                 <td><span className="badge badge-cyan">{evt.entityType}</span></td>
-                <td className="mono" style={{ color: "var(--ss-cobalt)", fontWeight: 600 }}>{evt.entityId}</td>
+                <td className="mono" style={{ color: "var(--ink)", fontWeight: 600 }}>{evt.entityId}</td>
                 <td className="mono" style={{ fontWeight: 600 }}>{evt.action}</td>
                 <td className="mono" style={{ fontSize: "0.78rem" }}>{evt.actor}</td>
                 <td className="mono" style={{ fontSize: "0.75rem" }}>
                   {evt.previousState ?? "—"} &rarr; <strong>{evt.newState ?? "—"}</strong>
                 </td>
-                <td className="mono" style={{ fontSize: "0.73rem", color: "var(--text-secondary)", maxWidth: 340 }}>
+                <td className="mono" style={{ fontSize: "0.73rem", color: "var(--ink-soft)", maxWidth: 340 }}>
                   {evt.detailsJson}
                 </td>
               </tr>

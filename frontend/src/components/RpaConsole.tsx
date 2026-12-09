@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CheckCircle2, Download, FileUp, Play, RotateCcw, UploadCloud, XCircle } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Download, FileUp, Play, RotateCcw, UploadCloud, XCircle } from "lucide-react";
 import type { PipelineStep, RpaBatch } from "../types/finops";
 
 const SAMPLE_CSV_TEMPLATE = [
@@ -66,13 +66,13 @@ export function RpaConsole({
   const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
-      <div className="panel">
+    <div style={{ display: "flex", flexDirection: "column", gap: "1.15rem" }}>
+      <div className="panel panel-lime">
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Upload Bank Statement &amp; Run Payment Matching Bot</h2>
             <p className="panel-subtitle">
-              Start here: download the <strong>Sample CSV</strong> bank statement, upload it back (or generate test bank payments), and watch the bot compare rows against the Company Ledger.
+              Download the <strong>Sample CSV</strong> bank statement, upload it back (or run a sample batch), and watch our AI workflow match against the Company Ledger.
             </p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
@@ -104,15 +104,18 @@ export function RpaConsole({
               disabled={busy}
               onClick={() => void onSimulateAndRun(feedCount, sourceSystem)}
             >
-              <Play size={15} />
+              <Play size={14} />
               {busy ? "Running Bot..." : "Run Sample Batch"}
+              <span className="cta-arrow-chip">
+                <ArrowUpRight size={13} />
+              </span>
             </button>
             <button
               type="button"
               className="btn"
               onClick={() => setShowCustomForm((prev) => !prev)}
             >
-              <UploadCloud size={15} />
+              <UploadCloud size={14} />
               {showCustomForm ? "Hide JSON Paste" : "Paste JSON Feed"}
             </button>
             <input
@@ -134,7 +137,7 @@ export function RpaConsole({
               disabled={busy}
               onClick={() => csvInputRef.current?.click()}
             >
-              <FileUp size={15} />
+              <FileUp size={14} />
               Upload CSV Statement
             </button>
             <button
@@ -150,7 +153,7 @@ export function RpaConsole({
                 URL.revokeObjectURL(url);
               }}
             >
-              <Download size={15} />
+              <Download size={14} />
               Sample CSV
             </button>
           </div>
@@ -159,15 +162,15 @@ export function RpaConsole({
         {showCustomForm && (
           <div
             style={{
-              background: "var(--bg-panel-elevated)",
+              background: "var(--card)",
               border: "1px solid var(--border-subtle)",
-              borderRadius: 9,
-              padding: "0.9rem",
+              borderRadius: 20,
+              padding: "1rem",
               marginBottom: "1rem",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-              <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--ss-navy)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.55rem" }}>
+              <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--ink)" }}>
                 Paste External Bank Statement Payload (JSON Array)
               </span>
               <button
@@ -190,7 +193,7 @@ export function RpaConsole({
 
         {latestSteps.length > 0 && (
           <div>
-            <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div className="mono" style={{ fontSize: "0.71rem", color: "var(--ink-soft)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em" }}>
               How the Bot Processed Your Latest Batch (6 Automated Steps)
             </div>
             <div className="pipeline-grid">
@@ -199,19 +202,19 @@ export function RpaConsole({
                 return (
                   <div key={`${step.step}-${index}`} className="pipeline-step-card">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span className="mono" style={{ fontSize: "0.75rem", color: "var(--ss-cobalt)", fontWeight: 700 }}>
+                      <span className="mono" style={{ fontSize: "0.72rem", color: "var(--ink)", fontWeight: 600 }}>
                         {index + 1}. {step.step}
                       </span>
                       {failed ? (
-                        <XCircle size={15} color="#b91c1c" />
+                        <XCircle size={15} color="#b4232c" />
                       ) : (
-                        <CheckCircle2 size={15} color="#047857" />
+                        <CheckCircle2 size={15} color="#1f6f43" />
                       )}
                     </div>
-                    <div className="tabular-nums" style={{ fontSize: "0.78rem", color: "var(--ss-navy)", fontWeight: 600 }}>
+                    <div className="tabular-nums" style={{ fontSize: "0.8rem", color: "var(--ink)", fontWeight: 600 }}>
                       {step.records_in} in &rarr; {step.records_out} out &middot; {step.duration_ms} ms
                     </div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>{step.notes}</div>
+                    <div style={{ fontSize: "0.76rem", color: "var(--ink-soft)" }}>{step.notes}</div>
                   </div>
                 );
               })}
@@ -247,7 +250,7 @@ export function RpaConsole({
             <tbody>
               {batches.map((b) => (
                 <tr key={b.id}>
-                  <td className="mono" style={{ fontWeight: 700, color: "var(--ss-cobalt)" }}>{b.batchCode}</td>
+                  <td className="mono" style={{ fontWeight: 600, color: "var(--ink)" }}>{b.batchCode}</td>
                   <td>{b.sourceSystem}</td>
                   <td>
                     <span
@@ -277,7 +280,7 @@ export function RpaConsole({
                       <button
                         type="button"
                         className="btn"
-                        style={{ padding: "0.3rem 0.6rem", fontSize: "0.75rem" }}
+                        style={{ padding: "0.32rem 0.65rem", fontSize: "0.75rem" }}
                         onClick={() => void onInspectBatch(b.id)}
                       >
                         Inspect Steps
@@ -286,7 +289,7 @@ export function RpaConsole({
                         <button
                           type="button"
                           className="btn btn-primary"
-                          style={{ padding: "0.3rem 0.6rem", fontSize: "0.75rem" }}
+                          style={{ padding: "0.32rem 0.65rem", fontSize: "0.75rem" }}
                           disabled={busy}
                           onClick={() => void onRunBatch(b.id)}
                         >
@@ -297,7 +300,7 @@ export function RpaConsole({
                         <button
                           type="button"
                           className="btn btn-rose"
-                          style={{ padding: "0.3rem 0.6rem", fontSize: "0.75rem" }}
+                          style={{ padding: "0.32rem 0.65rem", fontSize: "0.75rem" }}
                           disabled={busy}
                           onClick={() => void onReplayBatch(b.id)}
                         >

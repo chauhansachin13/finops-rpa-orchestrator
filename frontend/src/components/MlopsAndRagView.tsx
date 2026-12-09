@@ -14,16 +14,16 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
   const [busyRag, setBusyRag] = useState(false);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "1.15rem" }}>
       <div className="diff-grid">
         <div className="panel">
           <div className="panel-header">
             <div>
               <h2 className="panel-title" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
-                <BrainCircuit size={18} color="#005daa" /> PyTorch Anomaly Detector &amp; Retrain Gate
+                <BrainCircuit size={18} color="#342013" /> PyTorch Anomaly Detector &amp; Retrain Gate
               </h2>
               <p className="panel-subtitle">
-                Flags unusual transactions and automatically retrains the ML model when incoming payment data shifts, promoting only if accuracy improves.
+                Notices when incoming payment data shifts, retrains a new Challenger model, and promotes it only if it beats the current Champion.
               </p>
             </div>
             <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
@@ -39,8 +39,8 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
               {onRunMlops && (
                 <button
                   type="button"
-                  className="btn"
-                  style={{ padding: "0.32rem 0.65rem", fontSize: "0.74rem" }}
+                  className="btn btn-primary"
+                  style={{ padding: "0.34rem 0.72rem", fontSize: "0.74rem" }}
                   disabled={busyMlops}
                   onClick={async () => {
                     setBusyMlops(true);
@@ -64,7 +64,7 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
               </div>
               <div className="kv-row">
                 <span>Anomaly ROC-AUC / PR-AUC</span>
-                <span className="mono tabular-nums" style={{ color: "#047857", fontWeight: 700 }}>
+                <span className="mono tabular-nums" style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>
                   {mlops.pytorch_autoencoder.roc_auc.toFixed(4)} / {mlops.pytorch_autoencoder.pr_auc.toFixed(4)}
                 </span>
               </div>
@@ -76,29 +76,29 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
                 <span>Old Model (Baseline &rarr; After Drift)</span>
                 <span className="mono tabular-nums">
                   {(mlops.champion_challenger_gate.champion_baseline_accuracy * 100).toFixed(2)}% &rarr;{" "}
-                  <span style={{ color: "#b45309", fontWeight: 700 }}>
+                  <span style={{ color: "var(--accent-amber)", fontWeight: 700 }}>
                     {(mlops.champion_challenger_gate.champion_drifted_accuracy * 100).toFixed(2)}%
                   </span>
                 </span>
               </div>
               <div className="kv-row">
                 <span>New Retrained Model Accuracy</span>
-                <span className="mono tabular-nums" style={{ color: "#047857", fontWeight: 700 }}>
+                <span className="mono tabular-nums" style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>
                   {(mlops.champion_challenger_gate.challenger_drifted_accuracy * 100).toFixed(2)}% (+
                   {(mlops.champion_challenger_gate.accuracy_delta * 100).toFixed(2)}%)
                 </span>
               </div>
             </div>
           ) : (
-            <div style={{ color: "var(--text-secondary)", fontSize: "0.84rem" }}>Loading PyTorch MLOps report...</div>
+            <div style={{ color: "var(--ink-soft)", fontSize: "0.84rem" }}>Loading PyTorch MLOps report...</div>
           )}
         </div>
 
-        <div className="panel">
+        <div className="panel" style={{ background: "var(--blush)" }}>
           <div className="panel-header">
             <div>
               <h2 className="panel-title" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
-                <BookOpenCheck size={18} color="#047857" /> Policy RAG &amp; Prompt Safety Checks
+                <BookOpenCheck size={18} color="#1f6f43" /> Policy RAG &amp; Prompt Safety Checks
               </h2>
               <p className="panel-subtitle">
                 Measures how accurately AI retrieves Bank Policy rules and blocks malicious prompt-injection attacks.
@@ -114,7 +114,7 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
                 <button
                   type="button"
                   className="btn"
-                  style={{ padding: "0.32rem 0.65rem", fontSize: "0.74rem" }}
+                  style={{ padding: "0.34rem 0.72rem", fontSize: "0.74rem" }}
                   disabled={busyRag}
                   onClick={async () => {
                     setBusyRag(true);
@@ -131,14 +131,14 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
             </div>
           </div>
           {ragEval ? (
-            <div>
+            <div style={{ background: "var(--card)", borderRadius: 18, padding: "0.75rem 1rem", border: "1px solid var(--border-subtle)" }}>
               <div className="kv-row">
                 <span>Bank SOP Rule Chunks Indexed</span>
                 <span className="mono tabular-nums">{ragEval.policy_chunk_count} SOP chunks</span>
               </div>
               <div className="kv-row">
                 <span>Retrieval Accuracy (Recall@3 / MRR@3)</span>
-                <span className="mono tabular-nums" style={{ color: "#047857", fontWeight: 700 }}>
+                <span className="mono tabular-nums" style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>
                   {(ragEval.recall_at_3 * 100).toFixed(1)}% / {(ragEval.mrr_at_3 * 100).toFixed(1)}%
                 </span>
               </div>
@@ -151,14 +151,14 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
                 <span className="mono tabular-nums">{ragEval.avg_retrieval_ms} ms ({ragEval.golden_query_count} test queries)</span>
               </div>
               <div className="kv-row">
-                <span>Prompt-Injection Security Attacks Blocked</span>
+                <span>Prompt-Injection Attacks Blocked</span>
                 <span className="badge badge-cyan tabular-nums">
                   <ShieldCheck size={13} /> {ragEval.red_team_blocked} / {ragEval.red_team_total} attacks blocked
                 </span>
               </div>
             </div>
           ) : (
-            <div style={{ color: "var(--text-secondary)", fontSize: "0.84rem" }}>Loading Policy RAG eval report...</div>
+            <div style={{ color: "var(--ink-soft)", fontSize: "0.84rem" }}>Loading Policy RAG eval report...</div>
           )}
         </div>
       </div>
@@ -167,7 +167,7 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
         <div className="panel-header">
           <div>
             <h2 className="panel-title" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
-              <Activity size={18} color="#b45309" /> Live Data Drift Monitor (PSI &amp; KS Test)
+              <Activity size={18} color="#9a5b13" /> Live Data Drift Monitor (PSI &amp; KS Test)
             </h2>
             <p className="panel-subtitle">
               Detects when bank fee amounts or settlement delays change beyond PSI limit ({mlops?.drift_monitor.psi_threshold ?? 0.2}) so the model stays accurate.
@@ -193,8 +193,8 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
             <tbody>
               {mlops?.drift_monitor.top_features.map((feat) => (
                 <tr key={feat.feature}>
-                  <td className="mono" style={{ color: "var(--ss-navy)", fontWeight: 600 }}>{feat.feature}</td>
-                  <td className="mono tabular-nums" style={{ color: feat.drift_alert ? "#b45309" : "#047857", fontWeight: 600 }}>
+                  <td className="mono" style={{ color: "var(--ink)", fontWeight: 600 }}>{feat.feature}</td>
+                  <td className="mono tabular-nums" style={{ color: feat.drift_alert ? "var(--accent-amber)" : "var(--accent-emerald)", fontWeight: 600 }}>
                     {feat.psi.toFixed(4)}
                   </td>
                   <td className="mono tabular-nums">{feat.ks_stat.toFixed(4)}</td>
@@ -207,7 +207,7 @@ export function MlopsAndRagView({ mlops, ragEval, onRunMlops, onRunRagEval }: Pr
                 </tr>
               )) ?? (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: "center", color: "var(--text-secondary)", padding: "1.5rem" }}>
+                  <td colSpan={5} style={{ textAlign: "center", color: "var(--ink-soft)", padding: "1.5rem" }}>
                     Loading PSI/KS feature telemetry...
                   </td>
                 </tr>

@@ -53,7 +53,7 @@ export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "1.15rem" }}>
       <div className="panel">
         <div className="panel-header">
           <div>
@@ -111,19 +111,19 @@ export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
             <tbody>
               {benchmarks?.queries.map((q) => (
                 <tr key={q.query_id}>
-                  <td className="mono" style={{ color: "var(--ss-cobalt)", fontWeight: 700 }}>{q.query_id}</td>
+                  <td className="mono" style={{ color: "var(--ink)", fontWeight: 600 }}>{q.query_id}</td>
                   <td>{q.title}</td>
                   <td>
                     <span className="badge badge-indigo">{q.strategy}</span>
                   </td>
                   <td className="mono" style={{ fontSize: "0.78rem" }}>
-                    {q.before_plan} &rarr; <span style={{ color: "#047857", fontWeight: 700 }}>{q.after_plan}</span>
+                    {q.before_plan} &rarr; <span style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>{q.after_plan}</span>
                   </td>
                   <td className="mono tabular-nums">{q.before_ms.toFixed(3)} ms</td>
-                  <td className="mono tabular-nums" style={{ color: "#047857", fontWeight: 700 }}>
+                  <td className="mono tabular-nums" style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>
                     {q.after_ms.toFixed(3)} ms
                   </td>
-                  <td className="mono tabular-nums" style={{ color: "var(--ss-cobalt)", fontWeight: 700 }}>
+                  <td className="mono tabular-nums" style={{ color: "var(--ink)", fontWeight: 700 }}>
                     {q.speedup_x}x
                   </td>
                   <td className="mono tabular-nums">
@@ -133,7 +133,7 @@ export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
                 </tr>
               )) ?? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: "center", color: "var(--text-secondary)", padding: "1.5rem" }}>
+                  <td colSpan={9} style={{ textAlign: "center", color: "var(--ink-soft)", padding: "1.5rem" }}>
                     Loading PostgreSQL benchmark report from worker...
                   </td>
                 </tr>
@@ -143,7 +143,7 @@ export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
         </div>
       </div>
 
-      <div className="panel">
+      <div className="panel panel-lime">
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Interactive Read-Only SQL Query Plan Tester</h2>
@@ -168,7 +168,7 @@ export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
               key={preset.label}
               type="button"
               className="btn"
-              style={{ fontSize: "0.76rem", padding: "0.35rem 0.65rem" }}
+              style={{ fontSize: "0.76rem", padding: "0.36rem 0.72rem" }}
               onClick={() => setSqlInput(preset.sql)}
             >
               <Database size={13} /> {preset.label}
@@ -178,7 +178,7 @@ export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
 
         <textarea
           className="textarea mono"
-          style={{ minHeight: 84, fontSize: "0.8rem" }}
+          style={{ minHeight: 84, fontSize: "0.8rem", background: "var(--card)" }}
           value={sqlInput}
           onChange={(e) => setSqlInput(e.target.value)}
         />
@@ -188,13 +188,13 @@ export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
             className="alert-banner"
             style={{
               marginTop: "0.8rem",
-              background: "#fef2f2",
-              border: "1px solid #fecaca",
-              color: "#991b1b",
+              background: "#fce4e6",
+              border: "1px solid rgba(180,35,44,0.3)",
+              color: "#8f1d24",
             }}
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontWeight: 600 }}>
-              <ShieldAlert size={16} color="#b91c1c" />
+              <ShieldAlert size={16} color="#b4232c" />
               {explainError}
             </span>
           </div>
@@ -220,15 +220,15 @@ export function SqlTuningLab({ benchmarks, onRunBenchmarks }: Props) {
             <pre
               className="mono"
               style={{
-                background: "#0f1e36",
-                border: "1px solid #1e3a5f",
-                borderRadius: 9,
-                padding: "0.85rem",
+                background: "var(--ink)",
+                border: "1px solid var(--border-strong)",
+                borderRadius: 18,
+                padding: "1rem",
                 margin: 0,
                 fontSize: "0.74rem",
                 overflowX: "auto",
                 maxHeight: 280,
-                color: "#e2e8f0",
+                color: "#faf8f4",
               }}
             >
               {JSON.stringify(explainResult.plan_tree, null, 2)}
